@@ -13,7 +13,17 @@ function normalizeItem(it){it=it||{};const f=foodById(it.foodId)||DEFAULT_FOODS.
  if(!it.n||typeof it.n!=='object')it.n=f?{kcal:f.kcal,protein:f.protein,carbs:f.carbs,fat:f.fat}:{kcal:null,protein:null,carbs:null,fat:null};
  for(const k of['kcal','protein','carbs','fat'])it.n[k]=it.n[k]==null||it.n[k]===''?null:+it.n[k];
  return it}
-function dayData(date){if(!S.days||typeof S.days!=='object')S.days={};
+/* 計畫起始日：之前的日期不產生、不記錄（預覽用暫存物件，不寫入 S） */
+function planStart(){return (S&&S.profile&&S.profile.startDate)||'2027-01-01'}
+function beforePlan(date){return !date||date<planStart()}
+function planStarted(){return !beforePlan(todayStr())}
+function purgeBeforePlan(){const start=planStart();let n=0;
+ for(const d of Object.keys(S.days||{}))if(d<start){delete S.days[d];n++}
+ for(const d of Object.keys(S.workouts||{}))if(d<start){delete S.workouts[d];n++}
+ const before=(S.body||[]).length;S.body=(S.body||[]).filter(r=>r.date&&r.date>=start);n+=before-S.body.length;
+ return n}
+function dayData(date){if(beforePlan(date))return{meals:makeMeals(S.personalMenu||DEFAULT_MEALS)};
+ if(!S.days||typeof S.days!=='object')S.days={};
  if(!S.days[date]||!Array.isArray(S.days[date].meals)){S.days[date]={meals:makeMeals(S.personalMenu||DEFAULT_MEALS)};save()}
  S.days[date].meals.forEach(m=>{m.id=m.id||uid();m.name=m.name||'餐次';m.time=m.time||'';if(!Array.isArray(m.items))m.items=[];m.items=m.items.map(normalizeItem)});
  return S.days[date]}
@@ -47,6 +57,21 @@ function onboardHTML(){if(S.onboarded)return '';
 function finishOnboard(){S.onboarded=true;save();tab='today';render()}
 function bar(label,val,target,color,unit){const p=Math.min(100,target?val/target*100:0);return`<div style="margin:12px 0"><div class="row between"><b>${label}</b><span>${fmt(val,1)} / ${fmt(target,1)} ${unit}</span></div><div class="bar"><i style="width:${p}%;background:${color}"></i></div></div>`}
 function renderToday(){dietDate=todayStr();fitDate=todayStr();
+ if(!planStarted()){const d=new Date(),start=planStart(),sd=new Date(start+'T12:00:00');
+  const days=Math.ceil((sd-new Date(todayStr()+'T12:00:00'))/864e5),wk=workoutKeyForDate(start);
+  const meals=dayData(todayStr()).meals;
+  $('#app').innerHTML=`<div class="muted">${d.getFullYear()}年${d.getMonth()+1}月${d.getDate()}日 星期${'日一二三四五六'[d.getDay()]}</div>
+  <h1>今日</h1><span class="pill">🗓 計畫尚未開始</span>
+  <div class="card"><h2>${start} 開始</h2>
+  <p>還有 <b>${days} 天</b>。紀錄從 ${start} 才開始，之前的日期不會記錄。</p>
+  <p class="muted">下面是預覽，看得到第一天的安排，但不會寫入紀錄。</p>
+  <button class="bigbtn soft" onclick="go('settings')">到設定改開始日期</button></div>
+  <div class="card"><h2>🍽 第一天飲食預覽</h2>
+  ${meals.map(m=>`<div class="row between" style="padding:10px 0;border-bottom:1px solid var(--line)"><span><b>${esc(m.name)}</b> <span class="muted">${esc(m.time)}</span></span><span class="muted">${m.items.map(i=>esc(i.name)).join('、')}</span></div>`).join('')}</div>
+  <div class="card"><h2>🏋 第一天健身預覽</h2>
+  <p>${wk?WORKOUTS[wk].name:'休息日'}</p>
+  ${wk?WORKOUTS[wk].ex.map(e=>`<div class="row between" style="padding:10px 0;border-bottom:1px solid var(--line)"><span>${esc(e.zh)}</span><span class="muted">${setsFor(e)} 組 × ${esc(e.reps)}</span></div>`).join(''):''}</div>`;
+  return}
  const date=todayStr(),d=new Date(),wk=workoutKeyForDate(date),act=dayTotals(date,'actual'),plan=dayTotals(date,'planned'),t=S.targets;
  const pct=Math.min(100,t.kcal?act.kcal/t.kcal*100:0),C=2*Math.PI*88,w=latestWeight(),goal=(S.profile.goalWeightMin+S.profile.goalWeightMax)/2;
  const meals=dayData(date).meals,doneMeals=meals.filter(m=>m.items.length&&m.items.every(i=>i.eaten)).length;
@@ -140,7 +165,7 @@ function addItem(mi){openDlg(`<h2>新增食材</h2><label>食材</label><select 
 function confirmAddItem(mi){const f=foodById($('#af').value);dayData(dietDate).meals[mi].items.push(snapshot(f,+$('#aq').value||0));save();closeDlg();render()}
 function replaceItem(mi,ii){openDlg(`<h2>替換食材</h2><label>換成</label><select id="af">${foodOptions()}</select><label>份量</label><div class="qty"><button type="button" class="icon soft" onclick="stepInput('aq',-10,0,1000)">−</button><input id="aq" type="number" inputmode="decimal" value="100"><button type="button" class="icon soft" onclick="stepInput('aq',10,0,1000)">＋</button></div><input type="range" min="0" max="500" step="10" value="100" oninput="document.getElementById('aq').value=this.value"><br><div class="row"><button onclick="confirmReplace(${mi},${ii})">替換</button><button class="ghost" onclick="closeDlg()">取消</button></div>`)}
 function confirmReplace(mi,ii){const f=foodById($('#af').value),old=dayData(dietDate).meals[mi].items[ii],n=snapshot(f,+$('#aq').value||0);n.eaten=old.eaten;dayData(dietDate).meals[mi].items[ii]=n;save();closeDlg();render()}
-function copyYesterday(){const d=new Date(dietDate+'T12:00:00');d.setDate(d.getDate()-1),y=todayStr(d);if(!S.days[y])return toast('昨日沒有紀錄');
+function copyYesterday(){const d=new Date(dietDate+'T12:00:00');d.setDate(d.getDate()-1),y=todayStr(d);if(beforePlan(y)||!S.days[y])return toast('昨日沒有紀錄');
  S.days[dietDate]=JSON.parse(JSON.stringify(S.days[y]));S.days[dietDate].meals.forEach(m=>m.items.forEach(i=>i.eaten=false));save();render();toast('已複製昨日菜單')}
 function applyPreset(){S.days[dietDate]={meals:makeMeals(S.personalMenu||DEFAULT_MEALS)};save();render()}
 function restorePreset(){S.personalMenu=null;S.days[dietDate]={meals:makeMeals(DEFAULT_MEALS)};save();render();toast('已還原預設菜單')}
@@ -180,6 +205,7 @@ let fitDate=todayStr(),restTimer=null,restLeft=0;
 function setsFor(e){return S.beginner?2:e.sets}
 function displayEx(e){const alt=S.exerciseAlt[e.id];return alt?{...e,zh:alt,en:e.en+'（替代）',alt:e.zh}:e}
 function workoutData(date){const key=workoutKeyForDate(date)||'A';
+ if(beforePlan(date)){const tmp={key:key,done:false,ex:{}};for(const e of WORKOUTS[key].ex)tmp.ex[e.id]={sets:[],note:'',formOk:false};return tmp}
  if(!S.workouts[date]||typeof S.workouts[date]!=='object')S.workouts[date]={key: key,done:false,ex:{}};
  const wd=S.workouts[date];if(!WORKOUTS[wd.key])wd.key=key;if(!wd.ex||typeof wd.ex!=='object')wd.ex={};
  for(const e of WORKOUTS[wd.key].ex){if(!wd.ex[e.id]||!Array.isArray(wd.ex[e.id].sets))
@@ -249,8 +275,10 @@ function weeklyMuscleDone(){const out={};Object.keys(MUSCLE_WEEK).forEach(k=>out
 function drawMuscle(){const c=$('#muscleChart');if(!c)return;const done=weeklyMuscleDone();
  drawBars(c,Object.keys(MUSCLE_WEEK).map(k=>({label:k,value:done[k],target:MUSCLE_WEEK[k]})))}
 /* ---------- 歷史 ---------- */
-function histDates(){const set={};Object.keys(S.days||{}).forEach(d=>set[d]=1);
- Object.keys(S.workouts||{}).forEach(d=>set[d]=1);(S.body||[]).forEach(r=>{if(r.date)set[r.date]=1});
+function histDates(){const set={},start=planStart();
+ Object.keys(S.days||{}).forEach(d=>{if(d>=start)set[d]=1});
+ Object.keys(S.workouts||{}).forEach(d=>{if(d>=start)set[d]=1});
+ (S.body||[]).forEach(r=>{if(r.date&&r.date>=start)set[r.date]=1});
  return Object.keys(set).sort().reverse()}
 function dayBadge(date){const wk=workoutKeyForDate(date),wd=S.workouts[date];
  if(wk)return `🏋 健身日・${WORKOUTS[wk].name}${wd&&wd.done?'・✓ 已完成':''}`;
@@ -258,17 +286,18 @@ function dayBadge(date){const wk=workoutKeyForDate(date),wd=S.workouts[date];
 function renderHistory(){
  if(histDate)return renderHistoryDetail();
  const dates=histDates();
- $('#app').innerHTML=`<h1>歷史</h1><p class="muted">點一天，看那天的飲食和健身紀錄。</p>
+ $('#app').innerHTML=`<h1>歷史</h1><p class="muted">紀錄從 ${planStart()} 開始。點一天，看那天的飲食和健身紀錄。</p>
  ${dates.map(date=>{const d=new Date(date+'T12:00:00'),act=S.days[date]?dayTotals(date,'actual'):null;
   const body=(S.body||[]).find(r=>r.date===date);
   return `<button class="histrow" onclick="openHist('${date}')">
   <span class="row between"><b style="font-size:19px">${date} 星期${'日一二三四五六'[d.getDay()]}${date===todayStr()?'（今天）':''}</b><span class="muted">›</span></span>
   <span style="display:block;margin-top:6px">${dayBadge(date)}</span>
   <span class="muted" style="display:block;margin-top:4px">${act?`已吃 ${fmt(act.kcal)} kcal・蛋白質 ${fmt(act.protein,1)}g`:'無飲食紀錄'}${body&&body.weight?`・體重 ${fmt(body.weight,1)}kg`:''}</span>
-  </button>`}).join('')||'<div class="card"><p class="muted">還沒有紀錄。先到「今日」記錄第一餐吧。</p></div>'}`}
+  </button>`}).join('')||planStarted()?'<div class="card"><p class="muted">還沒有紀錄。先到「今日」記錄第一餐吧。</p></div>':`<div class="card"><p class="muted">計畫 ${planStart()} 才開始，之前的日期不會記錄，所以這裡是空的。</p></div>`}`}
 function openHist(date){histDate=date;histEditing=false;dietDate=date;fitDate=date;render()}
 function closeHist(){histDate=null;histEditing=false;dietDate=todayStr();fitDate=todayStr();render()}
-function renderHistoryDetail(){const date=histDate,d=new Date(date+'T12:00:00'),isToday=date===todayStr();
+function renderHistoryDetail(){if(beforePlan(histDate)){histDate=null;return renderHistory()}
+ const date=histDate,d=new Date(date+'T12:00:00'),isToday=date===todayStr();
  dietDate=date;fitDate=date;
  const act=dayTotals(date,'actual'),body=(S.body||[]).find(r=>r.date===date);
  let bodyHTML='';
@@ -339,7 +368,7 @@ function renderTrend(){const b=[...S.body].sort((a,b)=>a.date.localeCompare(b.da
  </details>
  <details class="more"><summary>完整身體紀錄（圍度／睡眠／照片）</summary>
  <div class="card"><h2>新增身體紀錄</h2>
- <label>日期</label><input id="bd_date" type="date" value="${todayStr()}">
+ <label>日期</label><input id="bd_date" type="date" min="${planStart()}" value="${planStarted()?todayStr():planStart()}">
  ${[['weight','體重 kg',0.1,30,120],['fat','體脂率 %',0.1,3,50],['chest','胸圍 cm',0.5,50,160],['shoulder','肩圍 cm',0.5,60,180],['waist','腰圍 cm',0.5,40,160],['arm','手臂圍 cm',0.5,15,70],['thigh','大腿圍 cm',0.5,25,100]].map(([k,l,st,mn,mx])=>`<label>${l}</label>${stepper('bd_'+k,'',st,mn,mx,'可用 −／＋ 微調，也可直接輸入')}`).join('')}
  <label>睡眠小時</label><select id="bd_sleep"><option value="">未記錄</option>${numOpts(4,12,0.5,'',' 小時')}</select>
  ${[['front','正面體態照片'],['side','側面體態照片'],['back','背面體態照片']].map(([k,l])=>`<label>${l}（只存手機）</label><input id="bd_${k}" type="file" accept="image/*">`).join('')}
@@ -351,7 +380,7 @@ function renderTrend(){const b=[...S.body].sort((a,b)=>a.date.localeCompare(b.da
  <details class="more"><summary>智慧分析</summary><div class="card">
  ${advice().map(a=>`<p>• ${a}</p>`).join('')}<p class="muted">調整建議需你確認後，才到設定頁更新每日目標。</p></div></details>`;
  drawTrendCharts()}
-function addQuickWeight(){const v=parseFloat(($('#qw')||{}).value);if(!v||v<20||v>300)return toast('請先輸入體重');
+function addQuickWeight(){if(!planStarted())return toast('計畫 '+planStart()+' 才開始，現在不記錄');const v=parseFloat(($('#qw')||{}).value);if(!v||v<20||v>300)return toast('請先輸入體重');
  const date=todayStr(),old=S.body.find(r=>r.date===date)||{date};
  S.body=S.body.filter(r=>r.date!==date);old.weight=v;S.body.push(old);save();render();toast('體重已儲存')}
 function dateX(s){return new Date(s+'T12:00:00').getTime()/864e5}
@@ -375,6 +404,7 @@ function drawExGrowth(){const id=$('#exSel')&&$('#exSel').value;if(!id)return;co
  drawLine($('#exChart'),[{name:'最大重量',color:'#3d8a65',data}])}
 async function fileData(id){const f=$('#bd_'+id).files[0];if(!f)return null;return new Promise(res=>{const r=new FileReader();r.onload=()=>res(r.result);r.readAsDataURL(f)})}
 async function addBody(){const v=k=>{const x=$('#bd_'+k).value;return x===''?null:+x};const rec={date:$('#bd_date').value||todayStr()};
+ if(beforePlan(rec.date))return toast('計畫 '+planStart()+' 才開始，之前的日期不記錄');
  for(const k of['weight','fat','chest','shoulder','waist','arm','thigh','sleep'])rec[k]=v(k);
  for(const k of['front','side','back'])rec[k]=await fileData(k);
  S.body=S.body.filter(r=>r.date!==rec.date);S.body.push(rec);save();render();toast('身體紀錄已儲存')}
@@ -391,6 +421,7 @@ function renderSettings(){const p=S.profile,t=S.targets;
  ${field(p,'goalFatMin','理想體脂下限 %')}${field(p,'goalFatMax','理想體脂上限 %')}${selfield(p,'months','計畫週期（月）',[[3,'3 個月'],[6,'6 個月'],[9,'9 個月'],[12,'12 個月'],[18,'18 個月'],[24,'24 個月']])}
  ${selfield(p,'perWeek','每週健身次數',numOptsArr(1,7,1,' 次'))}${selfield(p,'minutes','每次健身時間',[30,45,60,75,90,120].map(v=>[v,v+' 分鐘']))}${selfield(p,'when','健身時間',['工作日午休','早上','中午','傍晚','晚上','假日'])}
  ${selfield(p,'focus','優先訓練部位',['肩膀、胸部、背部','胸部、背部','肩膀、手臂','背部、腿部','全身均衡'])}${field(p,'ideal','理想體態','text')}${field(p,'startDate','計畫開始日期','date')}
+ <p class="muted">紀錄從開始日期才算，之前的飲食、健身、體重紀錄會清除。</p>
  <p class="muted">初始 BMI ${fmt(p.startWeight/Math.pow(p.height/100,2),2)}</p></div>
  </details></div>
  <div class="card"><details class="group"><summary>每日營養目標</summary><p class="muted">2,300 kcal 為初始試行目標，可手動調整。蛋白質建議依體重每公斤 1.6～2.2g（目前約 ${fmt(latestWeight()*1.6)}～${fmt(latestWeight()*2.2)}g）。</p>
@@ -411,7 +442,8 @@ function renderSettings(){const p=S.profile,t=S.targets;
  <div class="card"><details class="group"><summary>加入主畫面</summary><p>iPhone Safari：分享按鈕 →「加入主畫面」。<br>Android Chrome：選單 →「安裝應用程式」或「加入主畫面」。</p></div>
  </details></div>
  <div class="card"><details class="group"><summary>清除資料</summary><button class="bigbtn danger" onclick="clearAll()">清除所有資料</button></details></div>`}
-function setField(obj,k,v){const numKeys=['age','height','startWeight','startFat','goalWeightMin','goalWeightMax','goalFatMin','goalFatMax','months','perWeek','minutes','kcal','protein','carbs','fat','sleepMin','sleepMax'];S[obj][k]=numKeys.indexOf(k)>=0&&v!==''?+v:v;save();toast('已儲存')}
+function setField(obj,k,v){if(obj==='profile'&&k==='startDate'){if(!v)return;S.profile.startDate=v;const n=purgeBeforePlan();save();render();toast(n?'開始日期已改，之前的 '+n+' 筆紀錄已清除':'開始日期已儲存');return}
+ const numKeys=['age','height','startWeight','startFat','goalWeightMin','goalWeightMax','goalFatMin','goalFatMax','months','perWeek','minutes','kcal','protein','carbs','fat','sleepMin','sleepMax'];S[obj][k]=numKeys.indexOf(k)>=0&&v!==''?+v:v;save();toast('已儲存')}
 function setTrainDay(d,v){if(v)S.trainDays[d]=v;else delete S.trainDays[d];save();render()}
 function download(name,content,type='application/json'){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([content],{type}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)}
 function exportJSON(){download('leanfit-backup-'+todayStr()+'.json',JSON.stringify(S,null,2))}
@@ -441,8 +473,12 @@ function normalizeState(raw){const d=defaultState();if(!raw||typeof raw!=='objec
  out.beginner=raw.beginner==null?true:!!raw.beginner;
  out.theme=raw.theme||'system';
  out.onboarded=!!raw.onboarded;
+ /* v6 遷移：紀錄從 2027-01-01 開始，清除之前自動產生的紀錄 */
+ if(!raw.planStartV6){out.profile.startDate='2027-01-01';out.planStartV6=true}
+ if(!out.profile.startDate)out.profile.startDate='2027-01-01';
+ const keep=S;S=out;purgeBeforePlan();S=keep;
  return out}
 /* ---------- 啟動 ---------- */
 (async()=>{try{await Promise.race([idb.open(),new Promise((_,rej)=>setTimeout(rej,2500))]);S=normalizeState(await Promise.race([idb.get('state'),new Promise(res=>setTimeout(()=>res(null),2500))])||JSON.parse(localStorage.getItem('leanfit-state')||'null'))}catch(e){try{S=normalizeState(JSON.parse(localStorage.getItem('leanfit-state')||'null'))}catch(_){S=defaultState()}}
- S.theme=localStorage.getItem('leanfit-theme')||S.theme||'system';dayData(todayStr());render();window.__leanfitReady=true;
+ S.theme=localStorage.getItem('leanfit-theme')||S.theme||'system';if(planStarted())dayData(todayStr());save();render();window.__leanfitReady=true;
  /* SW 註冊與強制更新由 index.html 內嵌 updater 處理 */})();

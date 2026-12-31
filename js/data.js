@@ -43,9 +43,9 @@ EX('cablelat','滑輪側平舉','Cable Lateral Raise',3,'每側12～15','肩中�
 EX('crunch','腹部捲腹機','Abdominal Crunch Machine',3,'12～15','腹直肌','','插銷式器械','滑輪腹部捲腹',60,'以腹部收縮帶動軀幹捲曲，緩慢回放。','不要用手臂拉重量，吐氣收縮。')]}};
 const MUSCLE_WEEK={背部:12,'腿部及臀部':12,肩膀:11,胸部:9,二頭肌:3,三頭肌:2,腹部:3};
 function defaultState(){return{
- profile:{age:25,height:170,startWeight:60,startFat:14.5,bmi:20.76,goal:'精實增肌',goalWeightMin:64,goalWeightMax:66,goalFatMin:14,goalFatMax:17,months:12,perWeek:3,minutes:60,when:'工作日午休',focus:'肩膀、胸部、背部',ideal:'肩膀寬、胸肌立體、背部倒三角、手臂有線條，不追求過度壯碩',startDate:todayStr()},
+ profile:{age:25,height:170,startWeight:60,startFat:14.5,bmi:20.76,goal:'精實增肌',goalWeightMin:64,goalWeightMax:66,goalFatMin:14,goalFatMax:17,months:12,perWeek:3,minutes:60,when:'工作日午休',focus:'肩膀、胸部、背部',ideal:'肩膀寬、胸肌立體、背部倒三角、手臂有線條，不追求過度壯碩',startDate:'2027-01-01'},
  targets:{kcal:2300,protein:120,carbs:297.5,fat:70,sleepMin:7,sleepMax:9,creatine:'3～5g（選擇性）'},
  trainDays:{1:'A',3:'B',5:'C'},beginner:true,theme:'system',
  foods:JSON.parse(JSON.stringify(DEFAULT_FOODS)),personalMenu:null,
- days:{},workouts:{},body:[{date:todayStr(),weight:60,fat:14.5}],equipment:{},exerciseAlt:{}
+ days:{},workouts:{},body:[],equipment:{},exerciseAlt:{}
 }}
