@@ -29,7 +29,7 @@ function purgeBeforePlan(){const start=planStart();let n=0;
 /* 沒有實際填入就不算紀錄：開頁面、預覽、預設菜單都不進歷史、不保存 */
 function hasDietInput(d){if(!d||!Array.isArray(d.meals))return false;if(d.touched)return true;
  return d.meals.some(m=>m.photo||mealEst(m)||(m.items||[]).some(i=>i.eaten))}
-function hasWorkoutInput(w){if(!w)return false;if(w.done||w.touched)return true;
+function hasWorkoutInput(w){if(!w)return false;if(w.type||w.done||w.touched)return true;
  return Object.values(w.ex||{}).some(rec=>rec&&(rec.note||rec.formOk||(rec.sets||[]).some(s=>s.done||['w','reps','rir','lw','lr','rw','rr'].some(k=>s[k]!==''&&s[k]!=null))))}
 function hasBodyInput(r){if(!r)return false;
  return ['weight','fat','chest','shoulder','waist','arm','thigh','sleep','front','side','back'].some(k=>r[k]!==''&&r[k]!=null)}
@@ -59,7 +59,11 @@ function dayTotals(date,mode){const d=dayData(date),list=[];
 function nutriText(n){n=n||{};const u=n.unknown||{};
  const v=(k)=>n[k]==null?'待確認':fmt(n[k],k==='kcal'?0:1);
  return `${v('kcal')} kcal${n.kcal!=null&&u.kcal?'＋待確認':''}｜蛋白 ${v('protein')}${n.protein==null?'':'g'}${n.protein!=null&&u.protein?'＋待確認':''}｜碳水 ${v('carbs')}${n.carbs==null?'':'g'}${n.carbs!=null&&u.carbs?'＋待確認':''}｜脂肪 ${v('fat')}${n.fat==null?'':'g'}${n.fat!=null&&u.fat?'＋待確認':''}`}
-function workoutKeyForDate(date){const dow=new Date(date+'T12:00:00').getDay();return S.trainDays[dow]||null}
+/* 一三五只是建議提示，不寫入紀錄；健身/休息由使用者每天自己填 */
+function suggestedKey(date){return {1:'A',3:'B',5:'C'}[new Date(date+'T12:00:00').getDay()]||null}
+function actualType(date){const w=(S.workouts||{})[date];if(!w)return null;
+ if(w.type)return w.type;if(hasWorkoutInput(w)&&WORKOUTS[w.key])return w.key;return null}
+function typeLabel(t){return t==='rest'?'🌿 休息日':t?'🏋 健身日・'+WORKOUTS[t].name:'尚未填寫'}
 function latestWeight(){const b=[...S.body].filter(x=>x.weight).sort((a,b)=>a.date.localeCompare(b.date));return b.length?b[b.length-1].weight:S.profile.startWeight}
 function weekWorkouts(){const now=new Date(),day=(now.getDay()+6)%7,mon=new Date(now);mon.setDate(now.getDate()-day);let c=0;for(let i=0;i<7;i++){const d=new Date(mon);d.setDate(mon.getDate()+i);const w=S.workouts[todayStr(d)];if(w&&w.done)c++}return c}
 function applyTheme(){delete document.documentElement.dataset.theme}/* 外觀固定跟隨系統 */
@@ -80,7 +84,7 @@ function finishOnboard(){S.onboarded=true;save();tab='today';render()}
 function bar(label,val,target,color,unit){const p=Math.min(100,target?val/target*100:0);return`<div style="margin:12px 0"><div class="row between"><b>${label}</b><span>${fmt(val,1)} / ${fmt(target,1)} ${unit}</span></div><div class="bar"><i style="width:${p}%;background:${color}"></i></div></div>`}
 function renderToday(){dietDate=todayStr();fitDate=todayStr();
  if(!planStarted()){const d=new Date(),start=planStart(),sd=new Date(start+'T12:00:00');
-  const days=Math.ceil((sd-new Date(todayStr()+'T12:00:00'))/864e5),wk=workoutKeyForDate(start);
+  const days=Math.ceil((sd-new Date(todayStr()+'T12:00:00'))/864e5),wk=suggestedKey(start);
   const meals=dayData(todayStr()).meals;
   $('#app').innerHTML=`<div class="muted">${d.getFullYear()}年${d.getMonth()+1}月${d.getDate()}日 星期${'日一二三四五六'[d.getDay()]}</div>
   <h1>今日</h1><span class="pill">🗓 計畫尚未開始</span>
@@ -91,16 +95,16 @@ function renderToday(){dietDate=todayStr();fitDate=todayStr();
   <div class="card"><h2>🍽 第一天飲食預覽</h2>
   ${meals.map(m=>`<div class="row between" style="padding:10px 0;border-bottom:1px solid var(--line)"><span><b>${esc(m.name)}</b> <span class="muted">${esc(m.time)}</span></span><span class="muted">${m.items.map(i=>esc(i.name)).join('、')}</span></div>`).join('')}</div>
   <div class="card"><h2>🏋 第一天健身預覽</h2>
-  <p>${wk?WORKOUTS[wk].name:'休息日'}</p>
+  <p>${wk?'建議 '+WORKOUTS[wk].name:'建議休息日'}（開始後由你自己填今天有沒有健身）</p>
   ${wk?WORKOUTS[wk].ex.map(e=>`<div class="row between" style="padding:10px 0;border-bottom:1px solid var(--line)"><span>${esc(e.zh)}</span><span class="muted">${setsFor(e)} 組 × ${esc(e.reps)}</span></div>`).join(''):''}</div>`;
   return}
- const date=todayStr(),d=new Date(),wk=workoutKeyForDate(date),act=dayTotals(date,'actual'),plan=dayTotals(date,'planned'),t=S.targets;
+ const date=todayStr(),d=new Date(),wk=actualType(date),sug=suggestedKey(date),act=dayTotals(date,'actual'),plan=dayTotals(date,'planned'),t=S.targets;
  const pct=Math.min(100,t.kcal?act.kcal/t.kcal*100:0),C=2*Math.PI*88,w=latestWeight(),goal=(S.profile.goalWeightMin+S.profile.goalWeightMax)/2;
  const meals=dayData(date).meals,doneMeals=meals.filter(m=>m.items.length&&m.items.every(i=>i.eaten)).length;
  const nextMeal=meals.find(m=>!(m.items.length&&m.items.every(i=>i.eaten)));
  const trained=!!(S.workouts[date]&&S.workouts[date].done);
  $('#app').innerHTML=`<div class="muted">${d.getFullYear()}年${d.getMonth()+1}月${d.getDate()}日 星期${'日一二三四五六'[d.getDay()]}</div>
- <h1>今日</h1><span class="pill">${wk?'🏋 健身日・'+WORKOUTS[wk].name:'🌿 休息日'}${trained?'・✓ 已完成':''}</span>
+ <h1>今日</h1><span class="pill">${wk?typeLabel(wk):'今天有健身嗎？尚未填寫'}${trained?'・✓ 已完成':''}</span>${!wk&&sug?` <span class="muted">建議 ${WORKOUTS[sug].name}</span>`:''}
  <div class="card"><div class="ringwrap"><svg width="210" height="210"><circle cx="105" cy="105" r="88" fill="none" stroke="var(--line)" stroke-width="16"/><circle cx="105" cy="105" r="88" fill="none" stroke="var(--orange)" stroke-width="16" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${C*(1-pct/100)}"/></svg>
  <div class="ringcenter"><div class="big">${fmt(act.kcal)}</div><div class="muted">已攝取 kcal${(act.unknown&&act.unknown.kcal)?'（另有待確認）':''}</div><b>還差 ${fmt(Math.max(0,t.kcal-act.kcal))} kcal</b></div></div>
  ${bar('蛋白質',act.protein,t.protein,'var(--green2)','g')}
@@ -254,26 +258,50 @@ function closeDlg(){const d=$('#dlg');if(d.close){try{d.close()}catch(e){}}d.rem
 let fitDate=todayStr(),restTimer=null,restLeft=0;
 function setsFor(e){return S.beginner?2:e.sets}
 function displayEx(e){const alt=S.exerciseAlt[e.id];return alt?{...e,zh:alt,en:e.en+'（替代）',alt:e.zh}:e}
-function workoutData(date){const key=workoutKeyForDate(date)||'A';
- if(beforePlan(date)){const tmp={key:key,done:false,ex:{}};for(const e of WORKOUTS[key].ex)tmp.ex[e.id]={sets:[],note:'',formOk:false};return tmp}
- if(!S.workouts[date]||typeof S.workouts[date]!=='object')S.workouts[date]={key: key,done:false,ex:{}};
- const wd=S.workouts[date];if(!WORKOUTS[wd.key])wd.key=key;if(!wd.ex||typeof wd.ex!=='object')wd.ex={};
- for(const e of WORKOUTS[wd.key].ex){if(!wd.ex[e.id]||!Array.isArray(wd.ex[e.id].sets))
+function ensureWorkout(date){const t=actualType(date);
+ if(!S.workouts[date]||typeof S.workouts[date]!=='object')S.workouts[date]={type:null,key:null,done:false,ex:{}};
+ const wd=S.workouts[date];if(t&&!wd.type)wd.type=t;
+ if(wd.type&&wd.type!=='rest')wd.key=wd.type;
+ if(!wd.ex||typeof wd.ex!=='object')wd.ex={};
+ if(wd.key&&WORKOUTS[wd.key])for(const e of WORKOUTS[wd.key].ex){if(!wd.ex[e.id]||!Array.isArray(wd.ex[e.id].sets))
    wd.ex[e.id]={sets:[],note:'',formOk:false};
   while(wd.ex[e.id].sets.length<setsFor(e))wd.ex[e.id].sets.push({w:'',reps:'',rir:'',done:false,lw:'',lr:'',rw:'',rr:''});
   wd.ex[e.id].sets.forEach(st=>{['w','reps','rir','lw','lr','rw','rr'].forEach(k=>{if(st[k]==null)st[k]=''});st.done=!!st.done})}
  return wd}
+function workoutData(date){return ensureWorkout(date)}
+function setWorkoutType(type){if(beforePlan(fitDate))return toast('計畫 '+planStart()+' 才開始，現在不記錄');
+ const wd=ensureWorkout(fitDate);wd.type=type;wd.touched=true;
+ if(type==='rest'){wd.done=false}else{wd.key=type;ensureWorkout(fitDate)}
+ save();render();toast(type==='rest'?'已記錄：今天休息':'已記錄：'+WORKOUTS[type].name)}
+function clearWorkoutType(){const wd=S.workouts[fitDate];if(wd){wd.type=null;wd.touched=false;wd.done=false}
+ save();render()}
+function workoutChoiceHTML(){const sug=suggestedKey(fitDate);
+ return `<div class="card" style="margin-top:16px"><h2>今天有健身嗎？</h2>
+ <p class="muted">自己選，填了才算紀錄。${sug?'建議：'+WORKOUTS[sug].name+'。':'今天建議休息。'}</p>
+ <div class="stack">
+ ${['A','B','C'].map(k=>`<button class="${sug===k?'':'soft'}" onclick="setWorkoutType('${k}')">🏋 有健身・${WORKOUTS[k].name}${sug===k?'（建議）':''}</button>`).join('')}
+ <button class="${sug?'soft':''}" onclick="setWorkoutType('rest')">🌿 休息日${sug?'':'（建議）'}</button>
+ </div></div>`}
 function lastRecord(exId,before){const dates=Object.keys(S.workouts).filter(d=>d<before&&(S.workouts[d].ex&&S.workouts[d].ex[exId])).sort().reverse();
  for(const d of dates){const sets=S.workouts[d].ex[exId].sets.filter(s=>s.w||s.reps);if(sets.length)return{date:d,sets}}return null}
 function personalBest(exId){let best=0;for(const d in S.workouts){const ex=(S.workouts[d].ex&&S.workouts[d].ex[exId]);if(ex)for(const s of ex.sets)best=Math.max(best,+s.w||0)}return best}
-function fitHTML(){const key=workoutKeyForDate(fitDate),wd=workoutData(fitDate),plan=WORKOUTS[wd.key];
+function fitHTML(){const type=actualType(fitDate);
+ if(!type)return workoutChoiceHTML();
+ if(type==='rest')return `<div class="card" style="margin-top:16px"><h2>🌿 休息日</h2>
+ <p class="muted">已記錄今天休息。想改的話重新選就好。</p>
+ <div class="stack">${['A','B','C'].map(k=>`<button class="soft" onclick="setWorkoutType('${k}')">改成 🏋 ${WORKOUTS[k].name}</button>`).join('')}
+ <button class="ghost" onclick="clearWorkoutType()">清除選擇</button></div></div>`;
+ const wd=ensureWorkout(fitDate),plan=WORKOUTS[type];
  return `<div class="card" style="margin-top:16px"><h2>${plan.name}</h2>
- <p class="muted">${key?'今日預定訓練':'休息日（仍可記錄）'}・約 ${S.profile.minutes} 分鐘</p>
- <p class="muted">點開一個動作，填重量和次數、打勾完成就好。</p>
+ <p class="muted">約 ${S.profile.minutes} 分鐘・點開一個動作，填重量和次數、打勾完成就好。</p>
  <label class="check"><input type="checkbox" ${wd.done?'checked':''} onchange="S.workouts[fitDate].done=this.checked;save();render()"> 完成今日訓練</label>
  <details class="more"><summary>更多設定</summary>
  <p class="muted">只使用器械／滑輪｜${S.beginner?'初學者模式（每動作2組）':'完整訓練模式'}</p>
- <label class="check"><input type="checkbox" ${S.beginner?'checked':''} onchange="toggleBeginner(this.checked)"> 初學者模式（前兩週每動作 2 組）</label></details></div>
+ <label class="check"><input type="checkbox" ${S.beginner?'checked':''} onchange="toggleBeginner(this.checked)"> 初學者模式（前兩週每動作 2 組）</label>
+ <p class="muted">改今天的選擇：</p><div class="stack">
+ ${['A','B','C'].filter(k=>k!==type).map(k=>`<button class="soft" onclick="setWorkoutType('${k}')">🏋 ${WORKOUTS[k].name}</button>`).join('')}
+ <button class="soft" onclick="setWorkoutType('rest')">🌿 休息日</button>
+ <button class="ghost" onclick="clearWorkoutType()">清除選擇</button></div></details></div>
  ${plan.ex.map(e=>exerciseCard(e,wd)).join('')}
  <details class="more"><summary>組間休息計時器</summary><div class="card">
  <div class="timer" id="timerText">${Math.floor(restLeft/60)}:${String(restLeft%60).padStart(2,'0')}</div>
@@ -330,9 +358,9 @@ function histDates(){const set={},start=planStart();
  Object.keys(S.workouts||{}).forEach(d=>{if(d>=start&&hasWorkoutInput(S.workouts[d]))set[d]=1});
  (S.body||[]).forEach(r=>{if(r.date&&r.date>=start&&hasBodyInput(r))set[r.date]=1});
  return Object.keys(set).sort().reverse()}
-function dayBadge(date){const wk=workoutKeyForDate(date),wd=S.workouts[date];
- if(wk)return `🏋 健身日・${WORKOUTS[wk].name}${wd&&wd.done?'・✓ 已完成':''}`;
- return '🌿 休息日'+(wd&&wd.done?'・✓ 已完成健身':'')}
+function dayBadge(date){const t=actualType(date),wd=S.workouts[date];
+ if(!t)return '尚未填寫健身';
+ return typeLabel(t)+(wd&&wd.done?'・✓ 已完成':'')}
 function histMonthDefault(){const t=todayStr().slice(0,7),st=planStart().slice(0,7);return t<st?st:t}
 function shiftHistMonth(n){const[y,m]=histMonth.split('-').map(Number),d=new Date(y,m-1+n,1);
  histMonth=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');render()}
@@ -344,11 +372,11 @@ function renderHistory(){
  let cells='';
  for(let i=0;i<first.getDay();i++)cells+='<span class="calcell empty"></span>';
  for(let d=1;d<=daysInMonth;d++){const date=histMonth+'-'+String(d).padStart(2,'0');
-  const wk=workoutKeyForDate(date),has=hasAnyInput(date),wd=S.workouts[date];
+  const wt=actualType(date),has=hasAnyInput(date),wd=S.workouts[date];
   const disabled=date<start||date>today;
-  cells+=`<button class="calcell${date===today?' today':''}${date===start?' startday':''}${has?' has':''}" ${disabled?'disabled':`onclick="openHist('${date}')"`} aria-label="${date} ${wk?'健身日':'休息日'}${has?'，有紀錄':''}">
+  cells+=`<button class="calcell${date===today?' today':''}${date===start?' startday':''}${has?' has':''}" ${disabled?'disabled':`onclick="openHist('${date}')"`} aria-label="${date} ${wt?typeLabel(wt):'尚未填寫健身'}${has?'，有紀錄':''}">
   <span class="calnum">${d}</span>
-  <span class="calicon">${wk?'🏋':'🌿'}</span>
+  <span class="calicon">${wt==='rest'?'🌿':wt?'🏋':'·'}</span>
   <span class="calmark">${has?(wd&&wd.done?'✓':'●'):''}</span>
   ${date===today?'<span class="callabel">今天</span>':date===start?'<span class="callabel">開始</span>':''}
   </button>`}
@@ -358,7 +386,7 @@ function renderHistory(){
  <button class="soft" onclick="shiftHistMonth(1)" aria-label="下個月">›</button></div>
  <div class="calgrid calhead">${'日一二三四五六'.split('').map(w=>`<span>${w}</span>`).join('')}</div>
  <div class="calgrid">${cells}</div>
- <p class="muted" style="margin-top:16px">🏋 健身日　🌿 休息日　<span class="ok">✓／●</span> 有紀錄<br>點日期看那天的紀錄；沒填資料的日期不算紀錄。</p>`}
+ <p class="muted" style="margin-top:16px">🏋 有健身　🌿 休息日　· 尚未填寫　<span class="ok">✓／●</span> 有紀錄<br>健身或休息由你每天自己填；沒填資料的日期不算紀錄。</p>`}
 function openHist(date){histDate=date;histEditing=false;dietDate=date;fitDate=date;render()}
 function closeHist(){histDate=null;histEditing=false;dietDate=todayStr();fitDate=todayStr();render()}
 function renderHistoryDetail(){if(beforePlan(histDate)){histDate=null;return renderHistory()}
@@ -367,13 +395,10 @@ function renderHistoryDetail(){if(beforePlan(histDate)){histDate=null;return ren
  const act=dayTotals(date,'actual'),body=(S.body||[]).find(r=>r.date===date);
  let bodyHTML='';
  if(histEditing){
-  const wd=workoutData(date),plan=WORKOUTS[wd.key];
   bodyHTML=`<h2 style="margin-top:20px">🍽 飲食（編輯中）</h2>
   ${dayData(date).meals.map((m,mi)=>mealCard(m,mi)).join('')}
   <h2 style="margin-top:24px">🏋 健身（編輯中）</h2>
-  <div class="card"><h2>${plan.name}</h2>
-  <label class="check"><input type="checkbox" ${wd.done?'checked':''} onchange="S.workouts[fitDate].done=this.checked;save();render()"> 完成當天訓練</label></div>
-  ${plan.ex.map(e=>exerciseCard(e,wd)).join('')}
+  ${fitHTML()}
   <button class="bigbtn" onclick="histEditing=false;render()">完成編輯</button>`;
  }else{
   const meals=dayData(date).meals,wd=S.workouts[date],plan=wd&&WORKOUTS[wd.key]?WORKOUTS[wd.key]:null;
@@ -387,11 +412,11 @@ function renderHistoryDetail(){if(beforePlan(histDate)){histDate=null;return ren
    ${mealEst(m)?`<p class="muted">估算值：${fmt(mealEst(m).kcal)} kcal｜蛋白 ${fmt(mealEst(m).protein,1)}g｜碳水 ${fmt(mealEst(m).carbs,1)}g｜脂肪 ${fmt(mealEst(m).fat,1)}g</p>`:''}
    ${m.items.map(it=>`<div class="row between" style="padding:10px 0;border-bottom:1px solid var(--line)"><span>${it.eaten?'✓':'○'} ${esc(it.name)}</span><span class="muted">${fmt(it.actual,1)}${it.unit}</span></div>`).join('')||'<p class="muted">無食材</p>'}</div>`).join('')}
   <h2 style="margin-top:24px">🏋 健身</h2>
-  ${plan?`<div class="card"><b style="font-size:19px">${plan.name}</b> <span class="${wd.done?'ok':'muted'}">${wd.done?'✓ 已完成':'未完成'}</span>
+  ${actualType(date)==='rest'?'<div class="card"><p>🌿 休息日</p></div>':plan?`<div class="card"><b style="font-size:19px">${plan.name}</b> <span class="${wd.done?'ok':'muted'}">${wd.done?'✓ 已完成':'未完成'}</span>
    ${plan.ex.map(e=>{const rec=(wd.ex&&wd.ex[e.id])||{sets:[]},done=rec.sets.filter(s=>s.done).length;
     const detail=rec.sets.filter(s=>s.w||s.reps).map(s=>`${s.w||'-'}×${s.reps||'-'}`).join('、');
     return `<div class="row between" style="padding:10px 0;border-bottom:1px solid var(--line)"><span>${esc(displayEx(e).zh)}</span><span class="muted">${done}/${rec.sets.length} 組${detail?'・'+detail:''}</span></div>`}).join('')}
-   </div>`:'<div class="card"><p class="muted">這天沒有健身紀錄。</p></div>'}
+   </div>`:'<div class="card"><p class="muted">這天尚未填寫有沒有健身。</p></div>'}
   ${isToday?'':'<button class="bigbtn soft" onclick="histEditing=true;render()">✏️ 編輯這天的紀錄</button>'}`;
  }
  $('#app').innerHTML=`<button class="ghost" onclick="closeHist()">‹ 回月曆</button>
@@ -498,8 +523,6 @@ function renderSettings(){const p=S.profile,t=S.targets;
  ${selfield(t,'sleepMin','睡眠下限',numOptsArr(5,10,0.5,' 小時'))}${selfield(t,'sleepMax','睡眠上限',numOptsArr(6,12,0.5,' 小時'))}${selfield(t,'creatine','肌酸',['不補充','3g','5g','3～5g（選擇性）'])}
  <p class="muted">換算檢查：蛋白質×4＋碳水×4＋脂肪×9 = ${fmt(t.protein*4+t.carbs*4+t.fat*9)} kcal</p></div>
  </details></div>
- <div class="card"><details class="group"><summary>訓練日</summary>${[1,2,3,4,5,6,0].map(d=>`<label>星期${'日一二三四五六'[d]}</label><select onchange="setTrainDay(${d},this.value)"><option value="">休息</option>${['A','B','C'].map(k=>`<option value="${k}" ${S.trainDays[d]===k?'selected':''}>${WORKOUTS[k].name}</option>`).join('')}</select>`).join('')}</div>
- </details></div>
  <div class="card"><details class="group"><summary>資料備份</summary><p class="muted">資料只存在這台裝置（IndexedDB），不上傳。換手機前請先匯出備份。</p>
  <div class="stack"><button onclick="exportJSON()">匯出 JSON 備份</button><button class="soft" onclick="$('#importFile').click()">匯入還原</button>
  <input id="importFile" type="file" accept=".json" hidden onchange="importJSON(this)">
@@ -508,7 +531,6 @@ function renderSettings(){const p=S.profile,t=S.targets;
  <div class="card"><details class="group"><summary>清除資料</summary><button class="bigbtn danger" onclick="clearAll()">清除所有資料</button></details></div>`}
 function setField(obj,k,v){if(obj==='profile'&&k==='startDate'){if(!v)return;S.profile.startDate=v;const n=purgeBeforePlan();save();render();toast(n?'開始日期已改，之前的 '+n+' 筆紀錄已清除':'開始日期已儲存');return}
  const numKeys=['age','height','startWeight','startFat','goalWeightMin','goalWeightMax','goalFatMin','goalFatMax','months','perWeek','minutes','kcal','protein','carbs','fat','sleepMin','sleepMax'];S[obj][k]=numKeys.indexOf(k)>=0&&v!==''?+v:v;save();toast('已儲存')}
-function setTrainDay(d,v){if(v)S.trainDays[d]=v;else delete S.trainDays[d];save();render()}
 function download(name,content,type='application/json'){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([content],{type}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)}
 function exportJSON(){download('leanfit-backup-'+todayStr()+'.json',JSON.stringify(S,null,2))}
 async function importJSON(input){const f=input.files[0];if(!f)return;try{const data=JSON.parse(await f.text());if(!data.profile||!data.days)throw 0;S=normalizeState(data);await idb.set('state',S);render();toast('備份已還原')}catch(e){alert('備份檔格式不正確')}}
@@ -518,8 +540,8 @@ function exportCSV(kind){let rows=[];
   for(const d in S.days)for(const m of S.days[d].meals){for(const it of m.items){const n=itemNutri(it,it.actual);rows.push([d,m.name,it.name,it.planned,it.actual,it.unit,it.eaten?'是':'否',(n.kcal==null?'待確認':n.kcal),n.protein,(n.carbs==null?'待確認':n.carbs),(n.fat==null?'待確認':n.fat)])}
    const est=mealEst(m);if(est)rows.push([d,m.name,'估算值','','','','',est.kcal,est.protein,est.carbs,est.fat])}}
  else if(kind==='body'){rows=[['日期','體重','體脂率','胸圍','肩圍','腰圍','手臂圍','大腿圍','睡眠'],...S.body.map(r=>[r.date,r.weight,r.fat,r.chest,r.shoulder,r.waist,r.arm,r.thigh,r.sleep])]}
- else{rows=[['日期','訓練日','動作','組','重量','次數','RIR','完成']];
-  for(const d in S.workouts)for(const e of (WORKOUTS[S.workouts[d].key]?WORKOUTS[S.workouts[d].key].ex:[]))((S.workouts[d].ex&&S.workouts[d].ex[e.id]&&S.workouts[d].ex[e.id].sets)||[]).forEach((s,i)=>rows.push([d,S.workouts[d].key,displayEx(e).zh,i+1,s.w,s.reps,s.rir,s.done?'是':'否']))}
+ else{rows=[['日期','健身類型','動作','組','重量','次數','RIR','完成']];
+  for(const d in S.workouts)for(const e of (WORKOUTS[S.workouts[d].key]?WORKOUTS[S.workouts[d].key].ex:[]))((S.workouts[d].ex&&S.workouts[d].ex[e.id]&&S.workouts[d].ex[e.id].sets)||[]).forEach((s,i)=>rows.push([d,actualType(d)||'',displayEx(e).zh,i+1,s.w,s.reps,s.rir,s.done?'是':'否']))}
  download('leanfit-'+kind+'-'+todayStr()+'.csv','\ufeff'+rows.map(r=>r.map(csvCell).join(',')).join('\n'),'text/csv')}
 async function clearAll(){if(!confirm('確定清除所有資料？此動作無法復原。'))return;if(!confirm('再次確認：真的要全部清除？'))return;
  await idb.clear();localStorage.removeItem('leanfit-theme');S=defaultState();await idb.set('state',S);tab='today';render();toast('資料已清除')}
@@ -527,7 +549,6 @@ function normalizeState(raw){const d=defaultState();if(!raw||typeof raw!=='objec
  const out=Object.assign({},d,raw);
  out.profile=Object.assign({},d.profile,raw.profile||{});
  out.targets=Object.assign({},d.targets,raw.targets||{});
- out.trainDays=(raw.trainDays&&typeof raw.trainDays==='object')?raw.trainDays:d.trainDays;
  out.foods=Array.isArray(raw.foods)&&raw.foods.length?raw.foods:d.foods;
  out.days=(raw.days&&typeof raw.days==='object')?raw.days:{};
  out.workouts=(raw.workouts&&typeof raw.workouts==='object')?raw.workouts:{};
@@ -541,6 +562,8 @@ function normalizeState(raw){const d=defaultState();if(!raw||typeof raw!=='objec
  /* v6 遷移：紀錄從 2027-01-01 開始，清除之前自動產生的紀錄 */
  if(!raw.planStartV6){out.profile.startDate='2027-01-01';out.planStartV6=true}
  if(!out.profile.startDate)out.profile.startDate='2027-01-01';
+ delete out.trainDays;
+ for(const dt in out.workouts){const w=out.workouts[dt];if(w&&!w.type&&hasWorkoutInput(w)&&WORKOUTS[w.key])w.type=w.key}
  const keep=S;S=out;purgeBeforePlan();pruneEmptyRecords();S=keep;
  return out}
 /* ---------- 啟動 ---------- */

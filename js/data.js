@@ -45,7 +45,7 @@ const MUSCLE_WEEK={背部:12,'腿部及臀部':12,肩膀:11,胸部:9,二頭肌:3
 function defaultState(){return{
  profile:{age:25,height:170,startWeight:60,startFat:14.5,bmi:20.76,goal:'精實增肌',goalWeightMin:64,goalWeightMax:66,goalFatMin:14,goalFatMax:17,months:12,perWeek:3,minutes:60,when:'工作日午休',focus:'肩膀、胸部、背部',ideal:'肩膀寬、胸肌立體、背部倒三角、手臂有線條，不追求過度壯碩',startDate:'2027-01-01'},
  targets:{kcal:2300,protein:120,carbs:297.5,fat:70,sleepMin:7,sleepMax:9,creatine:'3～5g（選擇性）'},
- trainDays:{1:'A',3:'B',5:'C'},beginner:true,theme:'system',
+ beginner:true,theme:'system',
  foods:JSON.parse(JSON.stringify(DEFAULT_FOODS)),personalMenu:null,
  days:{},workouts:{},body:[],equipment:{},exerciseAlt:{}
 }}
