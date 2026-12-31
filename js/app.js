@@ -62,7 +62,7 @@ function nutriText(n){n=n||{};const u=n.unknown||{};
 function workoutKeyForDate(date){const dow=new Date(date+'T12:00:00').getDay();return S.trainDays[dow]||null}
 function latestWeight(){const b=[...S.body].filter(x=>x.weight).sort((a,b)=>a.date.localeCompare(b.date));return b.length?b[b.length-1].weight:S.profile.startWeight}
 function weekWorkouts(){const now=new Date(),day=(now.getDay()+6)%7,mon=new Date(now);mon.setDate(now.getDate()-day);let c=0;for(let i=0;i<7;i++){const d=new Date(mon);d.setDate(mon.getDate()+i);const w=S.workouts[todayStr(d)];if(w&&w.done)c++}return c}
-function applyTheme(){document.documentElement.dataset.theme=S.theme==='system'?'':S.theme;if(S.theme==='system')delete document.documentElement.dataset.theme}
+function applyTheme(){delete document.documentElement.dataset.theme}/* 外觀固定跟隨系統 */
 const TABS=[['today','⌂','今日'],['history','🗓','歷史'],['trend','📈','趨勢'],['settings','⚙','設定']];
 function render(){applyTheme();$('#tabs').innerHTML=TABS.map(([k,i,n])=>`<button class="${tab===k?'on':''}" onclick="go('${k}')"><span>${i}</span>${n}</button>`).join('');
  ({today:renderToday,history:renderHistory,trend:renderTrend,settings:renderSettings})[tab]();if(!S.onboarded)$('#app').insertAdjacentHTML('beforeend',onboardHTML());window.scrollTo(0,0)}
@@ -500,15 +500,10 @@ function renderSettings(){const p=S.profile,t=S.targets;
  </details></div>
  <div class="card"><details class="group"><summary>訓練日</summary>${[1,2,3,4,5,6,0].map(d=>`<label>星期${'日一二三四五六'[d]}</label><select onchange="setTrainDay(${d},this.value)"><option value="">休息</option>${['A','B','C'].map(k=>`<option value="${k}" ${S.trainDays[d]===k?'selected':''}>${WORKOUTS[k].name}</option>`).join('')}</select>`).join('')}</div>
  </details></div>
- <div class="card"><details class="group"><summary>外觀</summary><select onchange="S.theme=this.value;localStorage.setItem('leanfit-theme',this.value);save();render()">
- ${[['system','跟隨系統'],['light','淺色'],['dark','深色']].map(([v,l])=>`<option value="${v}" ${S.theme===v?'selected':''}>${l}</option>`).join('')}</select></div>
- </details></div>
  <div class="card"><details class="group"><summary>資料備份</summary><p class="muted">資料只存在這台裝置（IndexedDB），不上傳。換手機前請先匯出備份。</p>
  <div class="stack"><button onclick="exportJSON()">匯出 JSON 備份</button><button class="soft" onclick="$('#importFile').click()">匯入還原</button>
  <input id="importFile" type="file" accept=".json" hidden onchange="importJSON(this)">
  <button class="soft" onclick="exportCSV('diet')">CSV 飲食</button><button class="soft" onclick="exportCSV('body')">CSV 體重</button><button class="soft" onclick="exportCSV('fit')">CSV 健身</button></div></div>
- </details></div>
- <div class="card"><details class="group"><summary>加入主畫面</summary><p>iPhone Safari：分享按鈕 →「加入主畫面」。<br>Android Chrome：選單 →「安裝應用程式」或「加入主畫面」。</p></div>
  </details></div>
  <div class="card"><details class="group"><summary>清除資料</summary><button class="bigbtn danger" onclick="clearAll()">清除所有資料</button></details></div>`}
 function setField(obj,k,v){if(obj==='profile'&&k==='startDate'){if(!v)return;S.profile.startDate=v;const n=purgeBeforePlan();save();render();toast(n?'開始日期已改，之前的 '+n+' 筆紀錄已清除':'開始日期已儲存');return}
@@ -541,7 +536,7 @@ function normalizeState(raw){const d=defaultState();if(!raw||typeof raw!=='objec
  out.exerciseAlt=(raw.exerciseAlt&&typeof raw.exerciseAlt==='object')?raw.exerciseAlt:{};
  out.personalMenu=Array.isArray(raw.personalMenu)?raw.personalMenu:null;
  out.beginner=raw.beginner==null?true:!!raw.beginner;
- out.theme=raw.theme||'system';
+ out.theme='system';
  out.onboarded=!!raw.onboarded;
  /* v6 遷移：紀錄從 2027-01-01 開始，清除之前自動產生的紀錄 */
  if(!raw.planStartV6){out.profile.startDate='2027-01-01';out.planStartV6=true}
@@ -550,5 +545,5 @@ function normalizeState(raw){const d=defaultState();if(!raw||typeof raw!=='objec
  return out}
 /* ---------- 啟動 ---------- */
 (async()=>{try{await Promise.race([idb.open(),new Promise((_,rej)=>setTimeout(rej,2500))]);S=normalizeState(await Promise.race([idb.get('state'),new Promise(res=>setTimeout(()=>res(null),2500))])||JSON.parse(localStorage.getItem('leanfit-state')||'null'))}catch(e){try{S=normalizeState(JSON.parse(localStorage.getItem('leanfit-state')||'null'))}catch(_){S=defaultState()}}
- S.theme=localStorage.getItem('leanfit-theme')||S.theme||'system';render();window.__leanfitReady=true;
+ S.theme='system';render();window.__leanfitReady=true;
  /* SW 註冊與強制更新由 index.html 內嵌 updater 處理 */})();
