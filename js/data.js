@@ -13,11 +13,11 @@ const DEFAULT_FOODS=[
 {id:'creatine',name:'肌酸',unit:'g',base:1,state:'',kcal:0,protein:0,carbs:0,fat:0},
 {id:'water',name:'飲用水',unit:'ml',base:100,state:'',kcal:0,protein:0,carbs:0,fat:0}];
 const DEFAULT_MEALS=[
-{name:'早餐',time:'08:00',items:[['protein',3],['sweetpotato',200],['egg',1]]},
-{name:'健身前',time:'11:00',items:[['sweetpotato',200],['water',300]]},
-{name:'健身後午餐',time:'13:00',items:[['purplerice',350],['chicken',60],['tofu',100],['egg',1],['veg',200],['oil',20]]},
-{name:'晚餐',time:'19:00',items:[['chicken',50],['tofu',150],['beancurd',100],['veg',250],['oil',20]]},
-{name:'宵夜',time:'21:00',items:[['protein',3]]}];
+{name:'早餐',time:'08:00',items:[]},
+{name:'健身前',time:'11:00',items:[]},
+{name:'健身後午餐',time:'13:00',items:[]},
+{name:'晚餐',time:'19:00',items:[]},
+{name:'宵夜',time:'21:00',items:[]}];
 const EX=(id,zh,en,sets,reps,muscle,sub,type,alt,rest,desc,tips)=>({id,zh,en,sets,reps,muscle,sub,type,alt,rest,desc,tips});
 const WORKOUTS={
 A:{name:'Day A：胸肩強化',ex:[
@@ -44,7 +44,7 @@ EX('crunch','腹部捲腹機','Abdominal Crunch Machine',3,'12～15','腹直肌'
 const MUSCLE_WEEK={背部:12,'腿部及臀部':12,肩膀:11,胸部:9,二頭肌:3,三頭肌:2,腹部:3};
 function defaultState(){return{
  profile:{age:25,height:170,startWeight:60,startFat:14.5,bmi:20.76,goal:'精實增肌',goalWeightMin:64,goalWeightMax:66,goalFatMin:14,goalFatMax:17,months:12,perWeek:3,minutes:60,when:'工作日午休',focus:'肩膀、胸部、背部',ideal:'肩膀寬、胸肌立體、背部倒三角、手臂有線條，不追求過度壯碩',startDate:'2027-01-01'},
- targets:{kcal:2300,protein:120,carbs:297.5,fat:70,sleepMin:7,sleepMax:9,creatine:'3～5g（選擇性）'},
+ targets:{kcal:2300,protein:120,fiber:25,carbs:297.5,fat:70,sleepMin:7,sleepMax:9,creatine:'3～5g（選擇性）'},
  beginner:true,theme:'system',
  foods:JSON.parse(JSON.stringify(DEFAULT_FOODS)),personalMenu:null,
  days:{},workouts:{},body:[],equipment:{},exerciseAlt:{}

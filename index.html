@@ -118,7 +118,7 @@ set(k,v){return new Promise(res=>{const q=idb.db.transaction('kv','readwrite').o
 clear(){return new Promise(res=>{const q=idb.db.transaction('kv','readwrite').objectStore('kv').clear();q.onsuccess=()=>res();q.onerror=()=>res()})}};
 </script><script>
 /* 強制自動更新：版號比對 + SW 更新後自動重載一次（防舊快取卡舊版） */
-(function(){var CUR='12';
+(function(){var CUR='13';
 try{fetch('version.txt?ts='+Date.now(),{cache:'no-store'}).then(function(r){return r.text()}).then(function(t){var v=(t||'').trim();
  if(v&&v!==CUR&&sessionStorage.getItem('leanfit-upd')!==v){sessionStorage.setItem('leanfit-upd',v);
   var u=new URL(location.href);u.searchParams.set('v',v);location.replace(u.toString())}}).catch(function(){})}catch(e){}
@@ -130,5 +130,5 @@ if('serviceWorker' in navigator){
   reg.update();setInterval(function(){reg.update()},60000)}).catch(function(){})}
 })();
 </script>
-<script src="js/data.js?v=12"></script><script src="js/app.js?v=12"></script>
+<script src="js/data.js?v=13"></script><script src="js/app.js?v=13"></script>
 </body></html>

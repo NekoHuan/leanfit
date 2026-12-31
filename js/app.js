@@ -46,12 +46,12 @@ function dayData(date){if(beforePlan(date))return{meals:makeMeals(S.personalMenu
  return S.days[date]}
 function itemNutri(it,qty){it=normalizeItem(it);const r=(+qty||0)/(+it.base||100),o={unknown:{}};
  for(const k of['kcal','protein','carbs','fat']){o[k]=it.n[k]==null?null:it.n[k]*r;if(o[k]==null)o.unknown[k]=true}return o}
-function sumNutri(list){const o={kcal:0,protein:0,carbs:0,fat:0,unknown:{}};
- for(const n of(list||[])){if(!n)continue;for(const k of['kcal','protein','carbs','fat']){
+function sumNutri(list){const o={kcal:0,protein:0,fiber:0,carbs:0,fat:0,unknown:{}};
+ for(const n of(list||[])){if(!n)continue;for(const k of['kcal','protein','fiber','carbs','fat']){
   if(n[k]==null||isNaN(n[k]))o.unknown[k]=true;else o[k]+= +n[k];
   if(n.unknown&&n.unknown[k])o.unknown[k]=true}}return o}
-function mealEst(m){const e=(m&&m.est)||{};const o={kcal:+e.kcal||0,protein:+e.protein||0,carbs:+e.carbs||0,fat:+e.fat||0};
- return (o.kcal||o.protein||o.carbs||o.fat)?o:null}
+function mealEst(m){const e=(m&&m.est)||{};const o={kcal:+e.kcal||0,protein:+e.protein||0,fiber:+e.fiber||0,carbs:+e.carbs||0,fat:+e.fat||0};
+ return (o.kcal||o.protein||o.fiber||o.carbs||o.fat)?o:null}
 function mealRecorded(m){return !!(mealEst(m)||m.photo||(m.items.length&&m.items.every(i=>i.eaten)))}
 function dayTotals(date,mode){const d=dayData(date),list=[];
  for(const m of d.meals){const est=mealEst(m);
@@ -60,7 +60,7 @@ function dayTotals(date,mode){const d=dayData(date),list=[];
  return sumNutri(list)}
 function nutriText(n){n=n||{};const u=n.unknown||{};
  const v=(k)=>n[k]==null?'待確認':fmt(n[k],k==='kcal'?0:1);
- return `${v('kcal')} kcal${n.kcal!=null&&u.kcal?'＋待確認':''}｜蛋白 ${v('protein')}${n.protein==null?'':'g'}${n.protein!=null&&u.protein?'＋待確認':''}｜碳水 ${v('carbs')}${n.carbs==null?'':'g'}${n.carbs!=null&&u.carbs?'＋待確認':''}｜脂肪 ${v('fat')}${n.fat==null?'':'g'}${n.fat!=null&&u.fat?'＋待確認':''}`}
+ return `${v('kcal')} kcal${n.kcal!=null&&u.kcal?'＋待確認':''}｜蛋白 ${v('protein')}${n.protein==null?'':'g'}${n.protein!=null&&u.protein?'＋待確認':''}｜膳食纖維 ${fmt(n.fiber||0,1)}g｜碳水 ${v('carbs')}${n.carbs==null?'':'g'}${n.carbs!=null&&u.carbs?'＋待確認':''}｜脂肪 ${v('fat')}${n.fat==null?'':'g'}${n.fat!=null&&u.fat?'＋待確認':''}`}
 /* 一三五只是建議提示，不寫入紀錄；健身/休息由使用者每天自己填 */
 function suggestedKey(date){return {1:'A',3:'B',5:'C'}[new Date(date+'T12:00:00').getDay()]||null}
 function actualType(date){const w=(S.workouts||{})[date];if(!w)return null;
@@ -95,7 +95,7 @@ function renderToday(){dietDate=todayStr();fitDate=todayStr();
   <p class="muted">下面是預覽，看得到第一天的安排，但不會寫入紀錄。</p>
   <button class="bigbtn soft" onclick="go('settings')">到設定改開始日期</button></div>
   <div class="card"><h2>🍽 第一天飲食預覽</h2>
-  ${meals.map(m=>`<div class="row between" style="padding:10px 0;border-bottom:1px solid var(--line)"><span><b>${esc(m.name)}</b> <span class="muted">${esc(m.time)}</span></span><span class="muted">${m.items.map(i=>esc(i.name)).join('、')}</span></div>`).join('')}</div>
+  ${meals.map(m=>`<div class="row between" style="padding:10px 0;border-bottom:1px solid var(--line)"><span><b>${esc(m.name)}</b> <span class="muted">${esc(m.time)}</span></span><span class="muted">拍照記錄</span></div>`).join('')}</div>
   <div class="card"><h2>🏋 第一天健身預覽</h2>
   <p>${wk?'建議 '+WORKOUTS[wk].name:'建議休息日'}（開始後由你自己填今天有沒有健身）</p>
   ${wk?WORKOUTS[wk].ex.map(e=>`<div class="row between" style="padding:10px 0;border-bottom:1px solid var(--line)"><span>${esc(e.zh)}</span><span class="muted">${setsFor(e)} 組 × ${esc(e.reps)}</span></div>`).join(''):''}</div>`;
@@ -111,7 +111,7 @@ function renderToday(){dietDate=todayStr();fitDate=todayStr();
  <div class="ringcenter"><div class="big">${fmt(act.kcal)}</div><div class="muted">已攝取 kcal${(act.unknown&&act.unknown.kcal)?'（另有待確認）':''}</div><b>還差 ${fmt(Math.max(0,t.kcal-act.kcal))} kcal</b></div></div>
  ${bar('蛋白質',act.protein,t.protein,'var(--green2)','g')}
  <details class="more"><summary>更多今日資訊</summary>
- ${bar('碳水化合物',act.carbs,t.carbs,'var(--blue)','g')}${bar('脂肪',act.fat,t.fat,'var(--yellow)','g')}
+ ${bar('膳食纖維',act.fiber,t.fiber||25,'#7a9a3d','g')}${bar('碳水化合物',act.carbs,t.carbs,'var(--blue)','g')}${bar('脂肪',act.fat,t.fat,'var(--yellow)','g')}
  <p class="muted">今日預計攝取：${nutriText(plan)}<br>飲食完成：${doneMeals}/${meals.length} 餐</p>
  <p>最新體重 <b>${fmt(w,1)} kg</b>（距離目標 ${fmt(Math.max(0,goal-w),1)} kg）<br>本週健身 <b>${weekWorkouts()} / ${S.profile.perWeek} 次</b></p>
  <h3>智慧提醒</h3>${advice().map(a=>`<p>• ${a}</p>`).join('')}
@@ -121,7 +121,7 @@ function renderToday(){dietDate=todayStr();fitDate=todayStr();
  <button class="${todaySeg==='fit'?'on':''}" onclick="goSeg('fit')">🏋 健身${trained?' ✓':''}</button>
  </div>
  ${todaySeg==='diet'?dietHTML():fitHTML()}`;
- if(todaySeg==='fit')drawMuscle();else renderFoods('')}
+ if(todaySeg==='fit')drawMuscle()}
 function advice(){const out=[],act=dayTotals(todayStr(),'actual'),w=latestWeight();
  if(act.protein<w*1.6)out.push(`今日蛋白質 ${fmt(act.protein,1)}g，低於每公斤 1.6g（約 ${fmt(w*1.6)}g），記得補充。`);
  else if(act.kcal<S.targets.kcal-150)out.push('蛋白質已足夠但熱量不足，優先補紫地瓜、紫米飯等碳水。');
@@ -144,28 +144,17 @@ function numOptsArr(min,max,step,suffix){const a=[];for(let v=min;v<=max+1e-9;v=
 function bumpField(obj,k,d,mn,mx){S[obj][k]=Math.max(mn,Math.min(mx,Math.round(((+S[obj][k]||0)+d)*100)/100));save();render()}
 function numOpts(min,max,step,cur,suffix){const a=[];for(let v=min;v<=max+1e-9;v=Math.round((v+step)*100)/100)a.push([v,v+(suffix||'')]);return selOpts(a,cur)}
 /* ---------- 飲食 ---------- */
-function dietHTML(){const d=dayData(dietDate),act=dayTotals(dietDate,'actual');
- return `<p class="muted" style="margin-top:16px">每餐先拍照，再填估算營養就好，不用量克數。</p>
+function dietHTML(){const d=dayData(dietDate);
+ return `<p class="muted" style="margin-top:16px">每餐拍照，再填五項估算：熱量、蛋白質、膳食纖維、碳水、脂肪。不標示食材、不用量克數。</p>
  ${d.meals.map((m,mi)=>mealCard(m,mi)).join('')}
- <details class="more"><summary>熱量不夠？看補充建議</summary>${supplementCard(act)}</details>
- <details class="more"><summary>更多功能（複製／套用菜單）</summary><div class="stack">
- <button class="soft" onclick="copyYesterday()">複製昨日菜單</button><button class="soft" onclick="applyPreset()">套用預設菜單</button>
- <button class="soft" onclick="savePersonal()">儲存為個人菜單</button><button class="soft" onclick="restorePreset()">還原預設菜單</button>
+ <details class="more"><summary>更多功能</summary><div class="stack">
  <button class="soft" onclick="addMeal()">＋ 新增自訂餐次</button></div></details>
- <details class="more"><summary>食材資料庫</summary><div class="card">
- <input id="foodSearch" placeholder="搜尋食材" oninput="renderFoods(this.value)"><div id="foodList"></div>
- <button class="bigbtn" onclick="editFood()">＋ 新增食材</button></div></details>
 `}
 function shiftDate(n){const d=new Date(dietDate+'T12:00:00');d.setDate(d.getDate()+n);dietDate=todayStr(d);render()}
-function mealCard(m,mi){const est=mealEst(m),planned=sumNutri(m.items.map(i=>itemNutri(i,i.planned))),n=est||planned,done=mealRecorded(m);
- return`<div class="card"><div class="row between mealhead"><span><b style="font-size:21px">${esc(m.name)}</b> <span class="muted">${esc(m.time)}</span><br><span class="muted small">${est?fmt(est.kcal)+' kcal・蛋白 '+fmt(est.protein,1)+'g（估算）':m.photo?'已有照片，填估算營養':'尚未記錄'}</span></span><span class="${done?'ok':'muted'}">${done?'✓ 已記錄':''}</span></div>
+function mealCard(m,mi){const est=mealEst(m),done=mealRecorded(m);
+ return`<div class="card"><div class="row between mealhead"><span><b style="font-size:21px">${esc(m.name)}</b> <span class="muted">${esc(m.time)}</span><br><span class="muted small">${est?nutriText(est):m.photo?'已有照片，填五項估算':'尚未記錄'}</span></span><span class="${done?'ok':'muted'}">${done?'✓ 已記錄':''}</span></div>
  ${mealPhotoHTML(m,mi)}
- <details class="more"><summary>參考菜單／進階（食材克數）</summary>
- <p class="muted">預設菜單只是參考，不用照克數吃。參考總量：${nutriText(planned)}</p>
- ${m.items.map((it,ii)=>itemRow(mi,ii,it)).join('')||'<p class="muted">尚無食材</p>'}
- <button class="bigbtn soft" onclick="mealDone(${mi})">整餐標記完成</button>
- <div class="stack"><button class="soft" onclick="addItem(${mi})">＋ 新增食材</button>
- <button class="ghost" onclick="delMeal(${mi})">刪除餐次</button></div></details>
+ <button class="ghost" style="margin-top:12px" onclick="delMeal(${mi})">刪除餐次</button>
  </div>`}
 function itemRow(mi,ii,it){const n=itemNutri(it,it.actual),step=it.unit==='g'||it.unit==='ml'?10:1,max=it.unit==='g'?800:it.unit==='ml'?1000:12;
  return`<div class="item"><div class="row between"><b style="font-size:19px">${esc(it.name)}</b><span class="muted">${fmt(n.kcal)} kcal</span></div>
@@ -193,8 +182,8 @@ function mealPhotoHTML(m,mi){const e=m.est||{};
  <input id="mealPhoto_${mi}" type="file" accept="image/*" capture="environment" hidden onchange="mealPhoto(${mi},this)">
  ${m.photo?`<button class="ghost" onclick="delMealPhoto(${mi})">刪除照片</button>`:''}
  </div>
- <p class="muted">填估算值就好，當日總量以這裡為主。</p>
- ${estField('kcal','熱量 kcal',50,3000)}${estField('protein','蛋白質 g',5,300)}
+ <p class="muted">填五項估算值就好，當日總量以這裡為主。</p>
+ ${estField('kcal','熱量 kcal',50,3000)}${estField('protein','蛋白質 g',5,300)}${estField('fiber','膳食纖維 g',2,100)}
  ${estField('carbs','碳水化合物 g',10,500)}${estField('fat','脂肪 g',5,200)}
  ${mealEst(m)?'<button class="ghost" onclick="clearEst('+mi+')">清除估算</button>':''}
  </div>`}
@@ -411,8 +400,7 @@ function renderHistoryDetail(){if(beforePlan(histDate)){histDate=null;return ren
   <h2 style="margin-top:20px">🍽 飲食</h2>
   ${meals.map(m=>`<div class="card"><b style="font-size:19px">${esc(m.name)}</b> <span class="muted">${esc(m.time)}</span>
    ${m.photo?`<img class="photo" src="${m.photo}" alt="餐點照片">`:''}
-   ${mealEst(m)?`<p class="muted">估算值：${fmt(mealEst(m).kcal)} kcal｜蛋白 ${fmt(mealEst(m).protein,1)}g｜碳水 ${fmt(mealEst(m).carbs,1)}g｜脂肪 ${fmt(mealEst(m).fat,1)}g</p>`:''}
-   ${m.items.map(it=>`<div class="row between" style="padding:10px 0;border-bottom:1px solid var(--line)"><span>${it.eaten?'✓':'○'} ${esc(it.name)}</span><span class="muted">${fmt(it.actual,1)}${it.unit}</span></div>`).join('')||'<p class="muted">無食材</p>'}</div>`).join('')}
+   ${mealEst(m)?`<p class="muted">估算值：${fmt(mealEst(m).kcal)} kcal｜蛋白質 ${fmt(mealEst(m).protein,1)}g｜膳食纖維 ${fmt(mealEst(m).fiber,1)}g｜碳水 ${fmt(mealEst(m).carbs,1)}g｜脂肪 ${fmt(mealEst(m).fat,1)}g</p>`:''}</div>`).join('')}
   <h2 style="margin-top:24px">🏋 健身</h2>
   ${actualType(date)==='rest'?'<div class="card"><p>🌿 休息日</p></div>':plan?`<div class="card"><b style="font-size:19px">${plan.name}</b> <span class="${wd.done?'ok':'muted'}">${wd.done?'✓ 已完成':'未完成'}</span>
    ${plan.ex.map(e=>{const rec=(wd.ex&&wd.ex[e.id])||{sets:[]},done=rec.sets.filter(s=>s.done).length;
@@ -489,8 +477,9 @@ function drawTrendCharts(){const cutoff=Date.now()/864e5-trendRange,b=[...S.body
  const dates=Object.keys(S.days).filter(d=>dateX(d)>=cutoff).sort();
  drawLine($('#nutriChart'),[
   {name:'熱量',color:'#f08a24',data:dates.map(d=>({x:dateX(d),y:dayTotals(d,'actual').kcal}))},
-  {name:'蛋白質',color:'#3d8a65',data:dates.map(d=>({x:dateX(d),y:dayTotals(d,'actual').protein}))}]);
- const last7=dates.slice(-7);if($('#weekAvg'))$('#weekAvg').textContent=last7.length?`近 ${last7.length} 天平均熱量 ${fmt(last7.reduce((s,d)=>s+dayTotals(d,'actual').kcal,0)/last7.length)} kcal`:'尚無飲食紀錄';
+  {name:'蛋白質',color:'#3d8a65',data:dates.map(d=>({x:dateX(d),y:dayTotals(d,'actual').protein}))},
+  {name:'膳食纖維',color:'#7a9a3d',data:dates.map(d=>({x:dateX(d),y:dayTotals(d,'actual').fiber}))}]);
+ const last7=dates.slice(-7);if($('#weekAvg'))$('#weekAvg').textContent=last7.length?`近 ${last7.length} 天平均熱量 ${fmt(last7.reduce((s,d)=>s+dayTotals(d,'actual').kcal,0)/last7.length)} kcal・平均膳食纖維 ${fmt(last7.reduce((s,d)=>s+dayTotals(d,'actual').fiber,0)/last7.length,1)}g`:'尚無飲食紀錄';
  drawLine($('#bodyChart'),[{name:'體脂率',color:'#e3b505',data:b.map(r=>({x:dateX(r.date),y:r.fat}))},{name:'腰圍',color:'#3b82c4',data:b.map(r=>({x:dateX(r.date),y:r.waist}))}]);
  const weeks=[];for(let i=7;i>=0;i--){const mon=new Date();mon.setDate(mon.getDate()-((mon.getDay()+6)%7)-i*7);let c=0;
   for(let j=0;j<7;j++){const d=new Date(mon);d.setDate(mon.getDate()+j);if((S.workouts[todayStr(d)]&&S.workouts[todayStr(d)].done))c++}
@@ -521,7 +510,7 @@ function renderSettings(){const p=S.profile,t=S.targets;
  <p class="muted">初始 BMI ${fmt(p.startWeight/Math.pow(p.height/100,2),2)}</p></div>
  </details></div>
  <div class="card"><details class="group"><summary>每日營養目標</summary><p class="muted">2,300 kcal 為初始試行目標，可手動調整。蛋白質建議依體重每公斤 1.6～2.2g（目前約 ${fmt(latestWeight()*1.6)}～${fmt(latestWeight()*2.2)}g）。</p>
- ${stepfield(t,'kcal','總熱量 kcal',50,1200,4000)}${stepfield(t,'protein','蛋白質 g',5,40,300)}${stepfield(t,'carbs','碳水化合物 g',10,0,600)}${stepfield(t,'fat','脂肪 g',5,20,200)}
+ ${stepfield(t,'kcal','總熱量 kcal',50,1200,4000)}${stepfield(t,'protein','蛋白質 g',5,40,300)}${stepfield(t,'fiber','膳食纖維 g',1,0,80)}${stepfield(t,'carbs','碳水化合物 g',10,0,600)}${stepfield(t,'fat','脂肪 g',5,20,200)}
  ${selfield(t,'sleepMin','睡眠下限',numOptsArr(5,10,0.5,' 小時'))}${selfield(t,'sleepMax','睡眠上限',numOptsArr(6,12,0.5,' 小時'))}${selfield(t,'creatine','肌酸',['不補充','3g','5g','3～5g（選擇性）'])}
  <p class="muted">換算檢查：蛋白質×4＋碳水×4＋脂肪×9 = ${fmt(t.protein*4+t.carbs*4+t.fat*9)} kcal</p></div>
  </details></div>
@@ -532,15 +521,14 @@ function renderSettings(){const p=S.profile,t=S.targets;
  </details></div>
  <div class="card"><details class="group"><summary>清除資料</summary><button class="bigbtn danger" onclick="clearAll()">清除所有資料</button></details></div>`}
 function setField(obj,k,v){if(obj==='profile'&&k==='startDate'){if(!v)return;S.profile.startDate=v;const n=purgeBeforePlan();save();render();toast(n?'開始日期已改，之前的 '+n+' 筆紀錄已清除':'開始日期已儲存');return}
- const numKeys=['age','height','startWeight','startFat','goalWeightMin','goalWeightMax','goalFatMin','goalFatMax','months','perWeek','minutes','kcal','protein','carbs','fat','sleepMin','sleepMax'];S[obj][k]=numKeys.indexOf(k)>=0&&v!==''?+v:v;save();toast('已儲存')}
+ const numKeys=['age','height','startWeight','startFat','goalWeightMin','goalWeightMax','goalFatMin','goalFatMax','months','perWeek','minutes','kcal','protein','fiber','carbs','fat','sleepMin','sleepMax'];S[obj][k]=numKeys.indexOf(k)>=0&&v!==''?+v:v;save();toast('已儲存')}
 function download(name,content,type='application/json'){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([content],{type}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)}
 function exportJSON(){download('leanfit-backup-'+todayStr()+'.json',JSON.stringify(S,null,2))}
 async function importJSON(input){const f=input.files[0];if(!f)return;try{const data=JSON.parse(await f.text());if(!data.profile||!data.days)throw 0;S=normalizeState(data);await idb.set('state',S);render();toast('備份已還原')}catch(e){alert('備份檔格式不正確')}}
 function csvCell(v){return '"'+String(v==null?'':v).replace(/"/g,'""')+'"'}
 function exportCSV(kind){let rows=[];
- if(kind==='diet'){rows=[['日期','餐次','食材','預定份量','實際份量','單位','已食用','熱量','蛋白質','碳水','脂肪']];
-  for(const d in S.days)for(const m of S.days[d].meals){for(const it of m.items){const n=itemNutri(it,it.actual);rows.push([d,m.name,it.name,it.planned,it.actual,it.unit,it.eaten?'是':'否',(n.kcal==null?'待確認':n.kcal),n.protein,(n.carbs==null?'待確認':n.carbs),(n.fat==null?'待確認':n.fat)])}
-   const est=mealEst(m);if(est)rows.push([d,m.name,'估算值','','','','',est.kcal,est.protein,est.carbs,est.fat])}}
+ if(kind==='diet'){rows=[['日期','餐次','熱量 kcal','蛋白質 g','膳食纖維 g','碳水 g','脂肪 g']];
+  for(const d in S.days)for(const m of S.days[d].meals){const est=mealEst(m);if(est)rows.push([d,m.name,est.kcal,est.protein,est.fiber,est.carbs,est.fat])}}
  else if(kind==='body'){rows=[['日期','體重','體脂率','胸圍','肩圍','腰圍','手臂圍','大腿圍','睡眠'],...S.body.map(r=>[r.date,r.weight,r.fat,r.chest,r.shoulder,r.waist,r.arm,r.thigh,r.sleep])]}
  else{rows=[['日期','健身類型','動作','組','重量','次數','RIR','完成']];
   for(const d in S.workouts)for(const e of (WORKOUTS[S.workouts[d].key]?WORKOUTS[S.workouts[d].key].ex:[]))((S.workouts[d].ex&&S.workouts[d].ex[e.id]&&S.workouts[d].ex[e.id].sets)||[]).forEach((s,i)=>rows.push([d,actualType(d)||'',displayEx(e).zh,i+1,s.w,s.reps,s.rir,s.done?'是':'否']))}
