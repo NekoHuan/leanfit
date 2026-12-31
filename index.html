@@ -22,7 +22,7 @@ input[type=range]{padding:0;accent-color:var(--green)}label{font-size:13px;color
 .big{font-size:34px;font-weight:800}.pill{display:inline-block;padding:3px 9px;border-radius:99px;background:rgba(47,107,79,.13);color:var(--green);font-size:12px}
 .bar{height:10px;background:var(--line);border-radius:99px;overflow:hidden}.bar>i{display:block;height:100%;border-radius:99px;transition:width .3s}
 .ringwrap{position:relative;width:210px;height:210px;margin:8px auto}.ringwrap svg{transform:rotate(-90deg)}.ringcenter{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
-nav{position:fixed;left:0;right:0;bottom:0;background:color-mix(in srgb,var(--card) 92%,transparent);backdrop-filter:blur(14px);border-top:1px solid var(--line);padding-bottom:var(--safe-b);z-index:20}
+nav{position:fixed;left:0;right:0;bottom:0;background:var(--card);backdrop-filter:blur(14px);border-top:1px solid var(--line);padding-bottom:var(--safe-b);z-index:20}
 nav .tabs{max-width:640px;margin:auto;display:grid;grid-template-columns:repeat(5,1fr)}nav button{background:none;color:var(--muted);border-radius:0;padding:9px 2px 7px;font-size:12px}nav button span{display:block;font-size:21px;line-height:1.1}nav button.on{color:var(--green);font-weight:700}
 details{border-top:1px solid var(--line);padding:10px 0}summary{cursor:pointer;font-weight:700;list-style:none}summary::-webkit-details-marker{display:none}
 .item{border-top:1px solid var(--line);padding:12px 0}.qty{display:grid;grid-template-columns:38px 74px 38px 1fr;gap:8px;align-items:center;margin-top:8px}
@@ -39,18 +39,18 @@ dialog{border:0;border-radius:20px;background:var(--card);color:var(--text);widt
 <dialog id="dlg"></dialog>
 <script>
 'use strict';
-window.addEventListener('error',e=>{document.querySelector('#app').innerHTML='<div class="card"><h2>載入發生錯誤</h2><p>'+e.message+'</p></div>'});
+window.addEventListener('error',e=>{if(window.__leanfitReady){console.error(e.message);return}document.querySelector('#app').innerHTML='<div class="card"><h2>載入發生錯誤</h2><p>'+e.message+'</p></div>'});
 window.addEventListener('unhandledrejection',e=>{document.querySelector('#app').innerHTML='<div class="card"><h2>載入發生錯誤</h2><p>'+(e.reason&&e.reason.message||e.reason)+'</p></div>'});
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 const todayStr=(d=new Date())=>{const x=new Date(d.getTime()-d.getTimezoneOffset()*60000);return x.toISOString().slice(0,10)};
 const fmt=(n,d=0)=>n==null||isNaN(n)?'待確認':Number(n).toLocaleString('zh-TW',{maximumFractionDigits:d,minimumFractionDigits:0});
-const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),2200)}
 /* ---------- IndexedDB ---------- */
 const idb={db:null,open(){return new Promise((res,rej)=>{const r=indexedDB.open('leanfit',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>{idb.db=r.result;res()};r.onerror=()=>rej(r.error)})},
 get(k){return new Promise(res=>{const q=idb.db.transaction('kv').objectStore('kv').get(k);q.onsuccess=()=>res(q.result);q.onerror=()=>res(null)})},
 set(k,v){return new Promise(res=>{const q=idb.db.transaction('kv','readwrite').objectStore('kv').put(v,k);q.onsuccess=()=>res();q.onerror=()=>res()})},
 clear(){return new Promise(res=>{const q=idb.db.transaction('kv','readwrite').objectStore('kv').clear();q.onsuccess=()=>res();q.onerror=()=>res()})}};
-</script><script src="js/data.js"></script><script src="js/app.js"></script>
+</script><script src="js/data.js?v=3"></script><script src="js/app.js?v=3"></script>
 </body></html>
