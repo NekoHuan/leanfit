@@ -329,4 +329,4 @@ function normalizeState(raw){const d=defaultState();if(!raw||typeof raw!=='objec
 /* ---------- 啟動 ---------- */
 (async()=>{try{await Promise.race([idb.open(),new Promise((_,rej)=>setTimeout(rej,2500))]);S=normalizeState(await Promise.race([idb.get('state'),new Promise(res=>setTimeout(()=>res(null),2500))])||JSON.parse(localStorage.getItem('leanfit-state')||'null'))}catch(e){try{S=normalizeState(JSON.parse(localStorage.getItem('leanfit-state')||'null'))}catch(_){S=defaultState()}}
  S.theme=localStorage.getItem('leanfit-theme')||S.theme||'system';dayData(todayStr());render();window.__leanfitReady=true;
- if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{})})();
+ /* SW 註冊與強制更新由 index.html 內嵌 updater 處理 */})();

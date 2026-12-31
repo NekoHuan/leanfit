@@ -52,5 +52,19 @@ const idb={db:null,open(){return new Promise((res,rej)=>{const r=indexedDB.open(
 get(k){return new Promise(res=>{const q=idb.db.transaction('kv').objectStore('kv').get(k);q.onsuccess=()=>res(q.result);q.onerror=()=>res(null)})},
 set(k,v){return new Promise(res=>{const q=idb.db.transaction('kv','readwrite').objectStore('kv').put(v,k);q.onsuccess=()=>res();q.onerror=()=>res()})},
 clear(){return new Promise(res=>{const q=idb.db.transaction('kv','readwrite').objectStore('kv').clear();q.onsuccess=()=>res();q.onerror=()=>res()})}};
-</script><script src="js/data.js?v=3"></script><script src="js/app.js?v=3"></script>
+</script><script>
+/* 強制自動更新：版號比對 + SW 更新後自動重載一次（防舊快取卡舊版） */
+(function(){var CUR='4';
+try{fetch('version.txt?ts='+Date.now(),{cache:'no-store'}).then(function(r){return r.text()}).then(function(t){var v=(t||'').trim();
+ if(v&&v!==CUR&&sessionStorage.getItem('leanfit-upd')!==v){sessionStorage.setItem('leanfit-upd',v);
+  var u=new URL(location.href);u.searchParams.set('v',v);location.replace(u.toString())}}).catch(function(){})}catch(e){}
+if('serviceWorker' in navigator){
+ navigator.serviceWorker.addEventListener('controllerchange',function(){
+  if(sessionStorage.getItem('leanfit-sw-reloaded')===CUR)return;
+  sessionStorage.setItem('leanfit-sw-reloaded',CUR);location.reload()});
+ navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(function(reg){
+  reg.update();setInterval(function(){reg.update()},60000)}).catch(function(){})}
+})();
+</script>
+<script src="js/data.js?v=4"></script><script src="js/app.js?v=4"></script>
 </body></html>
