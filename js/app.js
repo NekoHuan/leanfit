@@ -1,5 +1,5 @@
 'use strict';
-let S=null,tab='today',todaySeg='diet',histDate=null,histEditing=false,dietDate=todayStr(),trendRange=30,supp={sweetpotato:0,purplerice:0,toast:0};
+let S=null,tab='today',todaySeg='diet',histDate=null,histEditing=false,histMonth=null,dietDate=todayStr(),trendRange=30,supp={sweetpotato:0,purplerice:0,toast:0};
 let saveTimer=null;
 async function save(){pruneEmptyRecords();clearTimeout(saveTimer);saveTimer=setTimeout(()=>{
  try{const slim=JSON.parse(JSON.stringify(S));
@@ -333,17 +333,32 @@ function histDates(){const set={},start=planStart();
 function dayBadge(date){const wk=workoutKeyForDate(date),wd=S.workouts[date];
  if(wk)return `🏋 健身日・${WORKOUTS[wk].name}${wd&&wd.done?'・✓ 已完成':''}`;
  return '🌿 休息日'+(wd&&wd.done?'・✓ 已完成健身':'')}
+function histMonthDefault(){const t=todayStr().slice(0,7),st=planStart().slice(0,7);return t<st?st:t}
+function shiftHistMonth(n){const[y,m]=histMonth.split('-').map(Number),d=new Date(y,m-1+n,1);
+ histMonth=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');render()}
 function renderHistory(){
  if(histDate)return renderHistoryDetail();
- const dates=histDates();
- $('#app').innerHTML=`<h1>歷史</h1><p class="muted">紀錄從 ${planStart()} 開始。點一天，看那天的飲食和健身紀錄。</p>
- ${dates.map(date=>{const d=new Date(date+'T12:00:00'),act=S.days[date]?dayTotals(date,'actual'):null;
-  const body=(S.body||[]).find(r=>r.date===date);
-  return `<button class="histrow" onclick="openHist('${date}')">
-  <span class="row between"><b style="font-size:19px">${date} 星期${'日一二三四五六'[d.getDay()]}${date===todayStr()?'（今天）':''}</b><span class="muted">›</span></span>
-  <span style="display:block;margin-top:6px">${dayBadge(date)}</span>
-  <span class="muted" style="display:block;margin-top:4px">${act?`已吃 ${fmt(act.kcal)} kcal・蛋白質 ${fmt(act.protein,1)}g`:'無飲食紀錄'}${body&&body.weight?`・體重 ${fmt(body.weight,1)}kg`:''}</span>
-  </button>`}).join('')||planStarted()?'<div class="card"><p class="muted">還沒有紀錄。先到「今日」記錄第一餐吧。</p></div>':`<div class="card"><p class="muted">計畫 ${planStart()} 才開始，之前的日期不會記錄，所以這裡是空的。</p></div>`}`}
+ if(!histMonth||histMonth<planStart().slice(0,7))histMonth=histMonthDefault();
+ const[y,mo]=histMonth.split('-').map(Number),first=new Date(y,mo-1,1),daysInMonth=new Date(y,mo,0).getDate();
+ const start=planStart(),today=todayStr(),canPrev=histMonth>start.slice(0,7);
+ let cells='';
+ for(let i=0;i<first.getDay();i++)cells+='<span class="calcell empty"></span>';
+ for(let d=1;d<=daysInMonth;d++){const date=histMonth+'-'+String(d).padStart(2,'0');
+  const wk=workoutKeyForDate(date),has=hasAnyInput(date),wd=S.workouts[date];
+  const disabled=date<start||date>today;
+  cells+=`<button class="calcell${date===today?' today':''}${date===start?' startday':''}${has?' has':''}" ${disabled?'disabled':`onclick="openHist('${date}')"`} aria-label="${date} ${wk?'健身日':'休息日'}${has?'，有紀錄':''}">
+  <span class="calnum">${d}</span>
+  <span class="calicon">${wk?'🏋':'🌿'}</span>
+  <span class="calmark">${has?(wd&&wd.done?'✓':'●'):''}</span>
+  ${date===today?'<span class="callabel">今天</span>':date===start?'<span class="callabel">開始</span>':''}
+  </button>`}
+ $('#app').innerHTML=`<h1>歷史</h1>
+ <div class="calnav"><button class="soft" ${canPrev?'':'disabled'} onclick="shiftHistMonth(-1)" aria-label="上個月">‹</button>
+ <b style="font-size:22px">${y} 年 ${mo} 月</b>
+ <button class="soft" onclick="shiftHistMonth(1)" aria-label="下個月">›</button></div>
+ <div class="calgrid calhead">${'日一二三四五六'.split('').map(w=>`<span>${w}</span>`).join('')}</div>
+ <div class="calgrid">${cells}</div>
+ <p class="muted" style="margin-top:16px">🏋 健身日　🌿 休息日　<span class="ok">✓／●</span> 有紀錄<br>點日期看那天的紀錄；沒填資料的日期不算紀錄。</p>`}
 function openHist(date){histDate=date;histEditing=false;dietDate=date;fitDate=date;render()}
 function closeHist(){histDate=null;histEditing=false;dietDate=todayStr();fitDate=todayStr();render()}
 function renderHistoryDetail(){if(beforePlan(histDate)){histDate=null;return renderHistory()}
@@ -362,7 +377,9 @@ function renderHistoryDetail(){if(beforePlan(histDate)){histDate=null;return ren
   <button class="bigbtn" onclick="histEditing=false;render()">完成編輯</button>`;
  }else{
   const meals=dayData(date).meals,wd=S.workouts[date],plan=wd&&WORKOUTS[wd.key]?WORKOUTS[wd.key]:null;
-  bodyHTML=`<div class="card"><div class="muted">實際已吃</div><div class="big">${fmt(act.kcal)} <span style="font-size:17px">kcal</span></div>
+  if(!hasAnyInput(date)){bodyHTML=`<div class="card"><p class="muted">這天還沒有紀錄。</p></div>
+  ${isToday?'':'<button class="bigbtn soft" onclick="histEditing=true;render()">✏️ 編輯這天的紀錄</button>'}`}
+  else bodyHTML=`<div class="card"><div class="muted">實際已吃</div><div class="big">${fmt(act.kcal)} <span style="font-size:17px">kcal</span></div>
   <p style="margin:6px 0">蛋白質 <b>${fmt(act.protein,1)}g</b>${body&&body.weight?`・體重 <b>${fmt(body.weight,1)}kg</b>`:''}</p></div>
   <h2 style="margin-top:20px">🍽 飲食</h2>
   ${meals.map(m=>`<div class="card"><b style="font-size:19px">${esc(m.name)}</b> <span class="muted">${esc(m.time)}</span>
@@ -377,7 +394,7 @@ function renderHistoryDetail(){if(beforePlan(histDate)){histDate=null;return ren
    </div>`:'<div class="card"><p class="muted">這天沒有健身紀錄。</p></div>'}
   ${isToday?'':'<button class="bigbtn soft" onclick="histEditing=true;render()">✏️ 編輯這天的紀錄</button>'}`;
  }
- $('#app').innerHTML=`<button class="ghost" onclick="closeHist()">‹ 回歷史列表</button>
+ $('#app').innerHTML=`<button class="ghost" onclick="closeHist()">‹ 回月曆</button>
  <h1 style="margin-top:14px">${date}</h1>
  <span class="pill">${dayBadge(date)}</span>
  ${isToday?'<p class="muted">今天的紀錄請到「今日」頁編輯。</p>':histEditing?'<p class="warn">編輯中：修改會直接儲存。</p>':'<p class="muted">唯讀檢視，按下方「編輯」才能修改。</p>'}

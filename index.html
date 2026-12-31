@@ -83,6 +83,21 @@ table{font-size:15px}td,th{padding:12px 6px}
 .step{display:flex;gap:14px;align-items:flex-start;margin:20px 0}
 .stepnum{flex:0 0 44px;width:44px;height:44px;border-radius:50%;background:var(--green);color:#fff;font-weight:800;font-size:20px;display:flex;align-items:center;justify-content:center}
 .step b{font-size:19px;display:block}
+.calnav{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:8px 0 16px}
+.calnav button{width:60px;height:60px;font-size:30px;padding:0}
+.calnav button:disabled{opacity:.3}
+.calgrid{display:grid;grid-template-columns:repeat(7,1fr);gap:8px}
+.calhead span{text-align:center;font-weight:700;color:var(--muted);padding:4px 0}
+.calcell{min-height:72px;padding:6px 2px;border-radius:16px;background:var(--card);color:var(--text);border:1px solid var(--line);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px}
+.calcell.empty{background:transparent;border:0}
+.calcell:disabled{opacity:.32}
+.calcell.today{border:3px solid var(--green)}
+.calcell.startday{border:3px solid var(--orange)}
+.calcell.has{background:rgba(47,107,79,.14)}
+.calnum{font-size:19px;font-weight:800;line-height:1.1}
+.calicon{font-size:15px;line-height:1.2}
+.calmark{color:var(--green2);font-weight:800;font-size:14px;line-height:1;min-height:14px}
+.callabel{font-size:11px;font-weight:700;color:var(--green)}
 </style></head><body><main id="app"></main>
 <nav><div class="tabs" id="tabs"></div></nav><div class="toast" id="toast"></div>
 <dialog id="dlg"></dialog>
@@ -103,7 +118,7 @@ set(k,v){return new Promise(res=>{const q=idb.db.transaction('kv','readwrite').o
 clear(){return new Promise(res=>{const q=idb.db.transaction('kv','readwrite').objectStore('kv').clear();q.onsuccess=()=>res();q.onerror=()=>res()})}};
 </script><script>
 /* 強制自動更新：版號比對 + SW 更新後自動重載一次（防舊快取卡舊版） */
-(function(){var CUR='8';
+(function(){var CUR='9';
 try{fetch('version.txt?ts='+Date.now(),{cache:'no-store'}).then(function(r){return r.text()}).then(function(t){var v=(t||'').trim();
  if(v&&v!==CUR&&sessionStorage.getItem('leanfit-upd')!==v){sessionStorage.setItem('leanfit-upd',v);
   var u=new URL(location.href);u.searchParams.set('v',v);location.replace(u.toString())}}).catch(function(){})}catch(e){}
@@ -115,5 +130,5 @@ if('serviceWorker' in navigator){
   reg.update();setInterval(function(){reg.update()},60000)}).catch(function(){})}
 })();
 </script>
-<script src="js/data.js?v=8"></script><script src="js/app.js?v=8"></script>
+<script src="js/data.js?v=9"></script><script src="js/app.js?v=9"></script>
 </body></html>
