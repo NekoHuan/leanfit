@@ -1,4 +1,4 @@
-const CACHE='leanfit-v7',ASSETS=['./','index.html','version.txt','manifest.json','js/data.js?v=7','js/app.js?v=7','icons/icon.svg'];
+const CACHE='leanfit-v8',ASSETS=['./','index.html','version.txt','manifest.json','js/data.js?v=8','js/app.js?v=8','icons/icon.svg'];
 self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(ASSETS)).then(()=>self.skipWaiting())));
 self.addEventListener('activate',e=>e.waitUntil((async()=>{
  const ks=await caches.keys(),old=ks.filter(k=>k!==CACHE);

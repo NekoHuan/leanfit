@@ -1,7 +1,7 @@
 'use strict';
 let S=null,tab='today',todaySeg='diet',histDate=null,histEditing=false,dietDate=todayStr(),trendRange=30,supp={sweetpotato:0,purplerice:0,toast:0};
 let saveTimer=null;
-async function save(){clearTimeout(saveTimer);saveTimer=setTimeout(()=>{
+async function save(){pruneEmptyRecords();clearTimeout(saveTimer);saveTimer=setTimeout(()=>{
  try{const slim=JSON.parse(JSON.stringify(S));
   for(const d in slim.days)for(const m of slim.days[d].meals)delete m.photo;
   localStorage.setItem('leanfit-state',JSON.stringify(slim))}catch(e){}
@@ -26,9 +26,22 @@ function purgeBeforePlan(){const start=planStart();let n=0;
  for(const d of Object.keys(S.workouts||{}))if(d<start){delete S.workouts[d];n++}
  const before=(S.body||[]).length;S.body=(S.body||[]).filter(r=>r.date&&r.date>=start);n+=before-S.body.length;
  return n}
+/* 沒有實際填入就不算紀錄：開頁面、預覽、預設菜單都不進歷史、不保存 */
+function hasDietInput(d){if(!d||!Array.isArray(d.meals))return false;if(d.touched)return true;
+ return d.meals.some(m=>m.photo||mealEst(m)||(m.items||[]).some(i=>i.eaten))}
+function hasWorkoutInput(w){if(!w)return false;if(w.done||w.touched)return true;
+ return Object.values(w.ex||{}).some(rec=>rec&&(rec.note||rec.formOk||(rec.sets||[]).some(s=>s.done||['w','reps','rir','lw','lr','rw','rr'].some(k=>s[k]!==''&&s[k]!=null))))}
+function hasBodyInput(r){if(!r)return false;
+ return ['weight','fat','chest','shoulder','waist','arm','thigh','sleep','front','side','back'].some(k=>r[k]!==''&&r[k]!=null)}
+function hasAnyInput(date){return hasDietInput((S.days||{})[date])||hasWorkoutInput((S.workouts||{})[date])||(S.body||[]).some(r=>r.date===date&&hasBodyInput(r))}
+function pruneEmptyRecords(){if(!S)return;
+ for(const d of Object.keys(S.days||{}))if(!hasDietInput(S.days[d]))delete S.days[d];
+ for(const d of Object.keys(S.workouts||{}))if(!hasWorkoutInput(S.workouts[d]))delete S.workouts[d];
+ S.body=(S.body||[]).filter(r=>r.date&&hasBodyInput(r))}
+function touchDay(){const d=dayData(dietDate);d.touched=true;return d}
 function dayData(date){if(beforePlan(date))return{meals:makeMeals(S.personalMenu||DEFAULT_MEALS)};
  if(!S.days||typeof S.days!=='object')S.days={};
- if(!S.days[date]||!Array.isArray(S.days[date].meals)){S.days[date]={meals:makeMeals(S.personalMenu||DEFAULT_MEALS)};save()}
+ if(!S.days[date]||!Array.isArray(S.days[date].meals)){S.days[date]={meals:makeMeals(S.personalMenu||DEFAULT_MEALS)}}
  S.days[date].meals.forEach(m=>{m.id=m.id||uid();m.name=m.name||'餐次';m.time=m.time||'';if(!Array.isArray(m.items))m.items=[];m.items=m.items.map(normalizeItem)});
  return S.days[date]}
 function itemNutri(it,qty){it=normalizeItem(it);const r=(+qty||0)/(+it.base||100),o={unknown:{}};
@@ -161,8 +174,8 @@ function itemRow(mi,ii,it){const n=itemNutri(it,it.actual),step=it.unit==='g'||i
  <input type="range" min="0" max="${max}" step="${step}" value="${it.actual}" oninput="setQty(${mi},${ii},this.value,true)">
  <div class="stack"><button class="ghost" onclick="replaceItem(${mi},${ii})">替換食材</button>
  <button class="ghost" onclick="delItem(${mi},${ii})">刪除食材</button></div></details></div>`}
-function qty(mi,ii,d){const it=dayData(dietDate).meals[mi].items[ii];it.actual=Math.max(0,+(it.actual+d).toFixed(2));it.planned=it.actual;save();render()}
-function setQty(mi,ii,v,soft){const it=dayData(dietDate).meals[mi].items[ii];it.actual=Math.max(0,+v||0);it.planned=it.actual;save();if(!soft)render();else{clearTimeout(window._rq);window._rq=setTimeout(render,350)}}
+function qty(mi,ii,d){const it=touchDay().meals[mi].items[ii];it.actual=Math.max(0,+(it.actual+d).toFixed(2));it.planned=it.actual;save();render()}
+function setQty(mi,ii,v,soft){const it=touchDay().meals[mi].items[ii];it.actual=Math.max(0,+v||0);it.planned=it.actual;save();if(!soft)render();else{clearTimeout(window._rq);window._rq=setTimeout(render,350)}}
 function toggleEaten(mi,ii,v){dayData(dietDate).meals[mi].items[ii].eaten=v;save();render()}
 function mealDone(mi){dayData(dietDate).meals[mi].items.forEach(i=>i.eaten=true);save();render();toast('整餐已標記完成')}
 function mealPhotoHTML(m,mi){const e=m.est||{};
@@ -174,7 +187,7 @@ function mealPhotoHTML(m,mi){const e=m.est||{};
  <input id="mealPhoto_${mi}" type="file" accept="image/*" capture="environment" hidden onchange="mealPhoto(${mi},this)">
  ${m.photo?`<button class="ghost" onclick="delMealPhoto(${mi})">刪除照片</button>`:''}
  </div>
- <p class="muted">不知道營養時，把照片傳給提拉米蘇估算，再把數字填進來。下面填的是估算值，會計入當日總量。</p>
+ <p class="muted">下面填的是估算值，會計入當日總量。</p>
  ${estField('kcal','熱量 kcal',50,3000)}${estField('protein','蛋白質 g',5,300)}
  ${estField('carbs','碳水化合物 g',10,500)}${estField('fat','脂肪 g',5,200)}
  ${mealEst(m)?'<button class="ghost" onclick="clearEst('+mi+')">清除估算</button>':''}
@@ -192,20 +205,20 @@ function mealPhoto(mi,input){const f=input.files&&input.files[0];if(!f)return;
   save();render();toast('照片已存到這台手機')};
  img.onerror=()=>toast('照片讀取失敗，請再試一次');
  img.src=url}
-function delItem(mi,ii){dayData(dietDate).meals[mi].items.splice(ii,1);save();render()}
-function delMeal(mi){if(confirm('刪除這個餐次？')){dayData(dietDate).meals.splice(mi,1);save();render()}}
+function delItem(mi,ii){touchDay().meals[mi].items.splice(ii,1);save();render()}
+function delMeal(mi){if(confirm('刪除這個餐次？')){touchDay().meals.splice(mi,1);save();render()}}
 function addMeal(){openDlg(`<h2>新增自訂餐次</h2><label>餐次</label><select id="mealName">${selOpts(['早餐','健身前','健身後午餐','午餐','下午補充','晚餐','宵夜','自訂餐次'],'下午補充')}</select>
 <label>時間</label><input id="mealTime" type="time" value="15:00"><br><div class="row"><button onclick="confirmAddMeal()">加入</button><button class="ghost" onclick="closeDlg()">取消</button></div>`)}
-function confirmAddMeal(){dayData(dietDate).meals.push({id:uid(),name:$('#mealName').value,time:$('#mealTime').value||'',items:[]});save();closeDlg();render()}
+function confirmAddMeal(){touchDay().meals.push({id:uid(),name:$('#mealName').value,time:$('#mealTime').value||'',items:[]});save();closeDlg();render()}
 function foodOptions(sel){return S.foods.map(f=>`<option value="${f.id}" ${f.id===sel?'selected':''}>${f.fav?'★ ':''}${esc(f.name)}（${f.base}${f.unit}）</option>`).join('')}
 function addItem(mi){openDlg(`<h2>新增食材</h2><label>食材</label><select id="af">${foodOptions()}</select><label>份量</label><div class="qty"><button type="button" class="icon soft" onclick="stepInput('aq',-10,0,1000)">−</button><input id="aq" type="number" inputmode="decimal" value="100"><button type="button" class="icon soft" onclick="stepInput('aq',10,0,1000)">＋</button></div><input type="range" min="0" max="500" step="10" value="100" oninput="document.getElementById('aq').value=this.value"><br><div class="row"><button onclick="confirmAddItem(${mi})">加入</button><button class="ghost" onclick="closeDlg()">取消</button></div>`)}
-function confirmAddItem(mi){const f=foodById($('#af').value);dayData(dietDate).meals[mi].items.push(snapshot(f,+$('#aq').value||0));save();closeDlg();render()}
+function confirmAddItem(mi){const f=foodById($('#af').value);touchDay().meals[mi].items.push(snapshot(f,+$('#aq').value||0));save();closeDlg();render()}
 function replaceItem(mi,ii){openDlg(`<h2>替換食材</h2><label>換成</label><select id="af">${foodOptions()}</select><label>份量</label><div class="qty"><button type="button" class="icon soft" onclick="stepInput('aq',-10,0,1000)">−</button><input id="aq" type="number" inputmode="decimal" value="100"><button type="button" class="icon soft" onclick="stepInput('aq',10,0,1000)">＋</button></div><input type="range" min="0" max="500" step="10" value="100" oninput="document.getElementById('aq').value=this.value"><br><div class="row"><button onclick="confirmReplace(${mi},${ii})">替換</button><button class="ghost" onclick="closeDlg()">取消</button></div>`)}
-function confirmReplace(mi,ii){const f=foodById($('#af').value),old=dayData(dietDate).meals[mi].items[ii],n=snapshot(f,+$('#aq').value||0);n.eaten=old.eaten;dayData(dietDate).meals[mi].items[ii]=n;save();closeDlg();render()}
+function confirmReplace(mi,ii){const f=foodById($('#af').value),old=touchDay().meals[mi].items[ii],n=snapshot(f,+$('#aq').value||0);n.eaten=old.eaten;touchDay().meals[mi].items[ii]=n;save();closeDlg();render()}
 function copyYesterday(){const d=new Date(dietDate+'T12:00:00');d.setDate(d.getDate()-1),y=todayStr(d);if(beforePlan(y)||!S.days[y])return toast('昨日沒有紀錄');
- S.days[dietDate]=JSON.parse(JSON.stringify(S.days[y]));S.days[dietDate].meals.forEach(m=>{m.photo=null;m.est=null;m.items.forEach(i=>i.eaten=false)});save();render();toast('已複製昨日菜單')}
-function applyPreset(){S.days[dietDate]={meals:makeMeals(S.personalMenu||DEFAULT_MEALS)};save();render()}
-function restorePreset(){S.personalMenu=null;S.days[dietDate]={meals:makeMeals(DEFAULT_MEALS)};save();render();toast('已還原預設菜單')}
+ S.days[dietDate]=JSON.parse(JSON.stringify(S.days[y]));S.days[dietDate].touched=true;S.days[dietDate].meals.forEach(m=>{m.photo=null;m.est=null;m.items.forEach(i=>i.eaten=false)});save();render();toast('已複製昨日菜單')}
+function applyPreset(){S.days[dietDate]={touched:true,meals:makeMeals(S.personalMenu||DEFAULT_MEALS)};save();render()}
+function restorePreset(){S.personalMenu=null;S.days[dietDate]={touched:true,meals:makeMeals(DEFAULT_MEALS)};save();render();toast('已還原預設菜單')}
 function savePersonal(){S.personalMenu=dayData(dietDate).meals.map(m=>({name:m.name,time:m.time,items:m.items.map(i=>[i.foodId,i.planned])}));save();toast('已儲存為個人菜單')}
 function supplementCard(act){const remain=S.targets.kcal-act.kcal;
  if(remain<=0)return`<div class="card"><h2>今日還差多少熱量</h2><p class="ok">熱量已達標，不需要額外補充。</p></div>`;
@@ -216,7 +229,7 @@ function supplementCard(act){const remain=S.targets.kcal-act.kcal;
  <p>額外增加：${nutriText(extra)}<br>補充後預計全天：<b>${fmt(act.kcal+extra.kcal)} kcal</b>，距離目標還差 <b>${fmt(Math.max(0,remain-extra.kcal))} kcal</b></p>
  <label>加入哪一餐</label><select id="suppMeal">${dayData(dietDate).meals.map((m,i)=>`<option value="${i}">${esc(m.name)}</option>`).join('')}</select><br>
  <button class="bigbtn" onclick="addSupp()">加入今日菜單</button></div>`}
-function addSupp(){const mi=+$('#suppMeal').value;for(const[id,q]of Object.entries(supp))if(q>0){const it=snapshot(foodById(id),q);dayData(dietDate).meals[mi].items.push(it);supp[id]=0}save();render();toast('已加入菜單，記得標記已食用')}
+function addSupp(){const mi=+$('#suppMeal').value;for(const[id,q]of Object.entries(supp))if(q>0){const it=snapshot(foodById(id),q);touchDay().meals[mi].items.push(it);supp[id]=0}save();render();toast('已加入菜單，記得標記已食用')}
 function renderFoods(q){const el=$('#foodList');if(!el)return;el.innerHTML=S.foods.filter(f=>f.name.includes(q)).map(f=>`<div class="item"><div class="row between"><b>${f.fav?'★ ':''}${esc(f.name)}</b><span class="muted">${f.state||''} ${f.base}${f.unit}${f.brand?'｜'+esc(f.brand):''}</span></div>
  <div class="muted">${f.kcal==null?'熱量待確認':fmt(f.kcal)+' kcal'}｜蛋白 ${fmt(f.protein,1)}g｜碳水 ${f.carbs==null?'待確認':fmt(f.carbs,1)+'g'}｜脂肪 ${f.fat==null?'待確認':fmt(f.fat,1)+'g'}${f.note?'<br>'+esc(f.note):''}</div>
  <div class="stack"><button class="ghost" onclick="toggleFav('${f.id}')">${f.fav?'取消收藏':'收藏'}</button><button class="ghost" onclick="editFood('${f.id}')">編輯</button><button class="ghost" onclick="delFood('${f.id}')">刪除</button></div></div>`).join('')||'<p class="muted">找不到食材</p>'}
@@ -301,7 +314,7 @@ function swapAlt(id){const e=Object.values(WORKOUTS).reduce((a,w)=>a.concat(w.ex
 function setEquip(name,k,v){S.equipment[name]=S.equipment[name]||{};S.equipment[name][k]=v;save()}
 function setSet(id,i,k,v){S.workouts[fitDate].ex[id].sets[i][k]=v;save();if(k==='done'||k==='reps')render()}
 function setFormOk(id,v){S.workouts[fitDate].ex[id].formOk=v;save();render()}
-function addSet(id){S.workouts[fitDate].ex[id].sets.push({w:'',reps:'',rir:'',done:false,lw:'',lr:'',rw:'',rr:''});save();render()}
+function addSet(id){workoutData(fitDate);S.workouts[fitDate].touched=true;S.workouts[fitDate].ex[id].sets.push({w:'',reps:'',rir:'',done:false,lw:'',lr:'',rw:'',rr:''});save();render()}
 function startRest(sec){stopRest();restLeft=sec;const tick=()=>{const el=$('#timerText');if(el)el.textContent=`${Math.floor(restLeft/60)}:${String(restLeft%60).padStart(2,'0')}`;
  if(restLeft<=0){stopRest();toast('休息結束，下一組！');if(navigator.vibrate)navigator.vibrate(200);return}restLeft--};tick();restTimer=setInterval(tick,1000)}
 function stopRest(){if(restTimer)clearInterval(restTimer);restTimer=null}
@@ -313,9 +326,9 @@ function drawMuscle(){const c=$('#muscleChart');if(!c)return;const done=weeklyMu
  drawBars(c,Object.keys(MUSCLE_WEEK).map(k=>({label:k,value:done[k],target:MUSCLE_WEEK[k]})))}
 /* ---------- 歷史 ---------- */
 function histDates(){const set={},start=planStart();
- Object.keys(S.days||{}).forEach(d=>{if(d>=start)set[d]=1});
- Object.keys(S.workouts||{}).forEach(d=>{if(d>=start)set[d]=1});
- (S.body||[]).forEach(r=>{if(r.date&&r.date>=start)set[r.date]=1});
+ Object.keys(S.days||{}).forEach(d=>{if(d>=start&&hasDietInput(S.days[d]))set[d]=1});
+ Object.keys(S.workouts||{}).forEach(d=>{if(d>=start&&hasWorkoutInput(S.workouts[d]))set[d]=1});
+ (S.body||[]).forEach(r=>{if(r.date&&r.date>=start&&hasBodyInput(r))set[r.date]=1});
  return Object.keys(set).sort().reverse()}
 function dayBadge(date){const wk=workoutKeyForDate(date),wd=S.workouts[date];
  if(wk)return `🏋 健身日・${WORKOUTS[wk].name}${wd&&wd.done?'・✓ 已完成':''}`;
@@ -516,9 +529,9 @@ function normalizeState(raw){const d=defaultState();if(!raw||typeof raw!=='objec
  /* v6 遷移：紀錄從 2027-01-01 開始，清除之前自動產生的紀錄 */
  if(!raw.planStartV6){out.profile.startDate='2027-01-01';out.planStartV6=true}
  if(!out.profile.startDate)out.profile.startDate='2027-01-01';
- const keep=S;S=out;purgeBeforePlan();S=keep;
+ const keep=S;S=out;purgeBeforePlan();pruneEmptyRecords();S=keep;
  return out}
 /* ---------- 啟動 ---------- */
 (async()=>{try{await Promise.race([idb.open(),new Promise((_,rej)=>setTimeout(rej,2500))]);S=normalizeState(await Promise.race([idb.get('state'),new Promise(res=>setTimeout(()=>res(null),2500))])||JSON.parse(localStorage.getItem('leanfit-state')||'null'))}catch(e){try{S=normalizeState(JSON.parse(localStorage.getItem('leanfit-state')||'null'))}catch(_){S=defaultState()}}
- S.theme=localStorage.getItem('leanfit-theme')||S.theme||'system';if(planStarted())dayData(todayStr());save();render();window.__leanfitReady=true;
+ S.theme=localStorage.getItem('leanfit-theme')||S.theme||'system';render();window.__leanfitReady=true;
  /* SW 註冊與強制更新由 index.html 內嵌 updater 處理 */})();
