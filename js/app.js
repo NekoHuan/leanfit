@@ -52,9 +52,11 @@ function sumNutri(list){const o={kcal:0,protein:0,carbs:0,fat:0,unknown:{}};
   if(n.unknown&&n.unknown[k])o.unknown[k]=true}}return o}
 function mealEst(m){const e=(m&&m.est)||{};const o={kcal:+e.kcal||0,protein:+e.protein||0,carbs:+e.carbs||0,fat:+e.fat||0};
  return (o.kcal||o.protein||o.carbs||o.fat)?o:null}
+function mealRecorded(m){return !!(mealEst(m)||m.photo||(m.items.length&&m.items.every(i=>i.eaten)))}
 function dayTotals(date,mode){const d=dayData(date),list=[];
- for(const m of d.meals){for(const it of m.items){if(mode==='actual'&&!it.eaten)continue;list.push(itemNutri(it,mode==='actual'?it.actual:it.planned))}
-  const est=mealEst(m);if(est)list.push(est)}
+ for(const m of d.meals){const est=mealEst(m);
+  if(est){list.push(est);continue} /* 拍照估算為主，有估算就不再加食材克數，避免重複計算 */
+  for(const it of m.items){if(mode==='actual'&&!it.eaten)continue;list.push(itemNutri(it,mode==='actual'?it.actual:it.planned))}}
  return sumNutri(list)}
 function nutriText(n){n=n||{};const u=n.unknown||{};
  const v=(k)=>n[k]==null?'待確認':fmt(n[k],k==='kcal'?0:1);
@@ -75,7 +77,7 @@ function goSeg(seg){todaySeg=seg;tab='today';dietDate=todayStr();fitDate=todaySt
 function onboardHTML(){if(S.onboarded)return '';
  return `<div class="onboard"><div class="sheet"><h1 style="margin-top:0">歡迎使用 LeanFit</h1>
  <p class="muted">每天只要做三件事：</p>
- <div class="step"><div class="stepnum">1</div><div><b>記錄飲食</b><span class="muted">在「今日」頁吃完一餐，點開餐次按「標記已吃」。</span></div></div>
+ <div class="step"><div class="stepnum">1</div><div><b>記錄飲食</b><span class="muted">在「今日」頁每餐先拍照，再填估算熱量和蛋白質，不用量克數。</span></div></div>
  <div class="step"><div class="stepnum">2</div><div><b>健身打勾</b><span class="muted">同一頁切到「健身」，點動作填重量次數、打勾完成。</span></div></div>
  <div class="step"><div class="stepnum">3</div><div><b>看趨勢</b><span class="muted">偶爾到「趨勢」記體重；以前的紀錄在「歷史」。</span></div></div>
  <button class="bigbtn" onclick="finishOnboard()">開始使用</button>
@@ -100,8 +102,8 @@ function renderToday(){dietDate=todayStr();fitDate=todayStr();
   return}
  const date=todayStr(),d=new Date(),wk=actualType(date),sug=suggestedKey(date),act=dayTotals(date,'actual'),plan=dayTotals(date,'planned'),t=S.targets;
  const pct=Math.min(100,t.kcal?act.kcal/t.kcal*100:0),C=2*Math.PI*88,w=latestWeight(),goal=(S.profile.goalWeightMin+S.profile.goalWeightMax)/2;
- const meals=dayData(date).meals,doneMeals=meals.filter(m=>m.items.length&&m.items.every(i=>i.eaten)).length;
- const nextMeal=meals.find(m=>!(m.items.length&&m.items.every(i=>i.eaten)));
+ const meals=dayData(date).meals,doneMeals=meals.filter(mealRecorded).length;
+ const nextMeal=meals.find(m=>!mealRecorded(m));
  const trained=!!(S.workouts[date]&&S.workouts[date].done);
  $('#app').innerHTML=`<div class="muted">${d.getFullYear()}年${d.getMonth()+1}月${d.getDate()}日 星期${'日一二三四五六'[d.getDay()]}</div>
  <h1>今日</h1><span class="pill">${wk?typeLabel(wk):'今天有健身嗎？尚未填寫'}${trained?'・✓ 已完成':''}</span>${!wk&&sug?` <span class="muted">建議 ${WORKOUTS[sug].name}</span>`:''}
@@ -143,7 +145,7 @@ function bumpField(obj,k,d,mn,mx){S[obj][k]=Math.max(mn,Math.min(mx,Math.round((
 function numOpts(min,max,step,cur,suffix){const a=[];for(let v=min;v<=max+1e-9;v=Math.round((v+step)*100)/100)a.push([v,v+(suffix||'')]);return selOpts(a,cur)}
 /* ---------- 飲食 ---------- */
 function dietHTML(){const d=dayData(dietDate),act=dayTotals(dietDate,'actual');
- return `<p class="muted" style="margin-top:16px">點開一餐，吃完按「標記已吃」就好。</p>
+ return `<p class="muted" style="margin-top:16px">每餐先拍照，再填估算營養就好，不用量克數。</p>
  ${d.meals.map((m,mi)=>mealCard(m,mi)).join('')}
  <details class="more"><summary>熱量不夠？看補充建議</summary>${supplementCard(act)}</details>
  <details class="more"><summary>更多功能（複製／套用菜單）</summary><div class="stack">
@@ -155,16 +157,16 @@ function dietHTML(){const d=dayData(dietDate),act=dayTotals(dietDate,'actual');
  <button class="bigbtn" onclick="editFood()">＋ 新增食材</button></div></details>
 `}
 function shiftDate(n){const d=new Date(dietDate+'T12:00:00');d.setDate(d.getDate()+n);dietDate=todayStr(d);render()}
-function mealCard(m,mi){const est=mealEst(m),n=sumNutri(m.items.map(i=>itemNutri(i,i.planned)).concat(est?[est]:[])),done=m.items.length&&m.items.every(i=>i.eaten);
- const eatenCount=m.items.filter(i=>i.eaten).length;
- return`<div class="card"><details><summary><span class="row between mealhead"><span>${esc(m.name)} <span class="muted">${esc(m.time)}</span><br><span class="muted small">${fmt(n.kcal)} kcal・已吃 ${eatenCount}/${m.items.length}</span></span><span class="${done?'ok':'muted'}">${done?'✓ 完成':'›'}</span></span></summary>
+function mealCard(m,mi){const est=mealEst(m),planned=sumNutri(m.items.map(i=>itemNutri(i,i.planned))),n=est||planned,done=mealRecorded(m);
+ return`<div class="card"><div class="row between mealhead"><span><b style="font-size:21px">${esc(m.name)}</b> <span class="muted">${esc(m.time)}</span><br><span class="muted small">${est?fmt(est.kcal)+' kcal・蛋白 '+fmt(est.protein,1)+'g（估算）':m.photo?'已有照片，填估算營養':'尚未記錄'}</span></span><span class="${done?'ok':'muted'}">${done?'✓ 已記錄':''}</span></div>
+ ${mealPhotoHTML(m,mi)}
+ <details class="more"><summary>參考菜單／進階（食材克數）</summary>
+ <p class="muted">預設菜單只是參考，不用照克數吃。參考總量：${nutriText(planned)}</p>
  ${m.items.map((it,ii)=>itemRow(mi,ii,it)).join('')||'<p class="muted">尚無食材</p>'}
  <button class="bigbtn soft" onclick="mealDone(${mi})">整餐標記完成</button>
- ${mealPhotoHTML(m,mi)}
- <details class="more"><summary>編輯這一餐</summary><p class="muted">${nutriText(n)}</p><div class="stack">
- <button class="soft" onclick="addItem(${mi})">＋ 新增食材</button>
+ <div class="stack"><button class="soft" onclick="addItem(${mi})">＋ 新增食材</button>
  <button class="ghost" onclick="delMeal(${mi})">刪除餐次</button></div></details>
- </details></div>`}
+ </div>`}
 function itemRow(mi,ii,it){const n=itemNutri(it,it.actual),step=it.unit==='g'||it.unit==='ml'?10:1,max=it.unit==='g'?800:it.unit==='ml'?1000:12;
  return`<div class="item"><div class="row between"><b style="font-size:19px">${esc(it.name)}</b><span class="muted">${fmt(n.kcal)} kcal</span></div>
  <div class="qty"><button class="icon soft" onclick="qty(${mi},${ii},${-step})" aria-label="減少份量">−</button>
@@ -184,18 +186,18 @@ function toggleEaten(mi,ii,v){dayData(dietDate).meals[mi].items[ii].eaten=v;save
 function mealDone(mi){dayData(dietDate).meals[mi].items.forEach(i=>i.eaten=true);save();render();toast('整餐已標記完成')}
 function mealPhotoHTML(m,mi){const e=m.est||{};
  const estField=(k,label,step,mx)=>`<label>${label}（估算）</label><div class="qty" style="grid-template-columns:52px 1fr 52px"><button type="button" class="icon soft" onclick="stepInput('est_${mi}_${k}',${-step},0,${mx})">−</button><input id="est_${mi}_${k}" type="number" inputmode="decimal" step="any" min="0" max="${mx}" value="${e[k]==null?'':e[k]}" placeholder="0" onchange="setEst(${mi},'${k}',this.value)"><button type="button" class="icon soft" onclick="stepInput('est_${mi}_${k}',${step},0,${mx})">＋</button></div>`;
- return `<details class="more"><summary>📷 拍照記錄／估算營養${m.photo?'・已有照片':''}${mealEst(m)?'・估算 '+fmt(mealEst(m).kcal)+' kcal':''}</summary>
- ${m.photo?`<img class="photo" src="${m.photo}" alt="餐點照片">`:'<p class="muted">還沒有照片。</p>'}
+ return `<div style="margin-top:14px">
+ ${m.photo?`<img class="photo" src="${m.photo}" alt="餐點照片">`:''}
+ <button class="bigbtn" onclick="document.getElementById('mealPhoto_${mi}').click()">${m.photo?'📷 換一張照片':'📷 拍照記錄這一餐'}</button>
  <div class="stack">
- <button class="soft" onclick="document.getElementById('mealPhoto_${mi}').click()">${m.photo?'換一張照片':'📷 拍照／選照片'}</button>
  <input id="mealPhoto_${mi}" type="file" accept="image/*" capture="environment" hidden onchange="mealPhoto(${mi},this)">
  ${m.photo?`<button class="ghost" onclick="delMealPhoto(${mi})">刪除照片</button>`:''}
  </div>
- <p class="muted">下面填的是估算值，會計入當日總量。</p>
+ <p class="muted">填估算值就好，當日總量以這裡為主。</p>
  ${estField('kcal','熱量 kcal',50,3000)}${estField('protein','蛋白質 g',5,300)}
  ${estField('carbs','碳水化合物 g',10,500)}${estField('fat','脂肪 g',5,200)}
  ${mealEst(m)?'<button class="ghost" onclick="clearEst('+mi+')">清除估算</button>':''}
- </details>`}
+ </div>`}
 function setEst(mi,k,v){const m=dayData(dietDate).meals[mi];if(!m.est)m.est={};
  m.est[k]=v===''||+v<=0?null:+v;save();render()}
 function clearEst(mi){dayData(dietDate).meals[mi].est=null;save();render()}
