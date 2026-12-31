@@ -3,7 +3,7 @@ let S=null,tab='today',todaySeg='diet',histDate=null,histEditing=false,histMonth
 let saveTimer=null;
 async function save(){pruneEmptyRecords();clearTimeout(saveTimer);saveTimer=setTimeout(()=>{
  try{const slim=JSON.parse(JSON.stringify(S));
-  for(const d in slim.days)for(const m of slim.days[d].meals)delete m.photo;
+  for(const d in slim.days){for(const m of slim.days[d].meals)delete m.photo;for(const m of (slim.days[d].snacks||[]))delete m.photo}
   localStorage.setItem('leanfit-state',JSON.stringify(slim))}catch(e){}
  if(idb.db)idb.set('state',S)},120)}
 function foodById(id){return S.foods.find(f=>f.id===id)}
@@ -28,7 +28,7 @@ function purgeBeforePlan(){const start=planStart();let n=0;
  return n}
 /* 沒有實際填入就不算紀錄：開頁面、預覽、預設菜單都不進歷史、不保存 */
 function hasDietInput(d){if(!d||!Array.isArray(d.meals))return false;if(d.touched)return true;
- return d.meals.some(m=>m.photo||mealEst(m)||(m.items||[]).some(i=>i.eaten))}
+ return d.meals.some(m=>m.photo||mealEst(m)||(m.items||[]).some(i=>i.eaten))||(d.snacks||[]).some(m=>m.photo||mealEst(m))}
 function hasWorkoutInput(w){if(!w)return false;if(w.type||w.done||w.touched)return true;
  return Object.values(w.ex||{}).some(rec=>rec&&(rec.note||rec.formOk||(rec.sets||[]).some(s=>s.done||['w','reps','rir','lw','lr','rw','rr'].some(k=>s[k]!==''&&s[k]!=null))))}
 function hasBodyInput(r){if(!r)return false;
@@ -39,10 +39,12 @@ function pruneEmptyRecords(){if(!S)return;
  for(const d of Object.keys(S.workouts||{}))if(!hasWorkoutInput(S.workouts[d]))delete S.workouts[d];
  S.body=(S.body||[]).filter(r=>r.date&&hasBodyInput(r))}
 function touchDay(){const d=dayData(dietDate);d.touched=true;return d}
-function dayData(date){if(beforePlan(date))return{meals:makeMeals(S.personalMenu||DEFAULT_MEALS)};
+function dayData(date){if(beforePlan(date))return{meals:makeMeals(S.personalMenu||DEFAULT_MEALS),snacks:[]};
  if(!S.days||typeof S.days!=='object')S.days={};
  if(!S.days[date]||!Array.isArray(S.days[date].meals)){S.days[date]={meals:makeMeals(S.personalMenu||DEFAULT_MEALS)}}
  S.days[date].meals.forEach(m=>{m.id=m.id||uid();m.name=m.name||'餐次';m.time=m.time||'';if(!Array.isArray(m.items))m.items=[];m.items=m.items.map(normalizeItem)});
+ if(!Array.isArray(S.days[date].snacks))S.days[date].snacks=[];
+ S.days[date].snacks.forEach(m=>{m.id=m.id||uid();m.name=m.name||'';m.time=m.time||''});
  return S.days[date]}
 function itemNutri(it,qty){it=normalizeItem(it);const r=(+qty||0)/(+it.base||100),o={unknown:{}};
  for(const k of['kcal','protein','carbs','fat']){o[k]=it.n[k]==null?null:it.n[k]*r;if(o[k]==null)o.unknown[k]=true}return o}
@@ -57,6 +59,7 @@ function dayTotals(date,mode){const d=dayData(date),list=[];
  for(const m of d.meals){const est=mealEst(m);
   if(est){list.push(est);continue} /* 拍照估算為主，有估算就不再加食材克數，避免重複計算 */
   for(const it of m.items){if(mode==='actual'&&!it.eaten)continue;list.push(itemNutri(it,mode==='actual'?it.actual:it.planned))}}
+ for(const m of (d.snacks||[])){const est=mealEst(m);if(est)list.push(est)}
  return sumNutri(list)}
 function nutriText(n){n=n||{};const u=n.unknown||{};
  const v=(k)=>n[k]==null?'待確認':fmt(n[k],k==='kcal'?0:1);
@@ -147,9 +150,39 @@ function numOpts(min,max,step,cur,suffix){const a=[];for(let v=min;v<=max+1e-9;v
 function dietHTML(){const d=dayData(dietDate);
  return `<p class="muted" style="margin-top:16px">每餐拍照，再填五項估算：熱量、蛋白質、膳食纖維、碳水、脂肪。不標示食材、不用量克數。</p>
  ${d.meals.map((m,mi)=>mealCard(m,mi)).join('')}
+ ${snacksHTML(d)}
  <details class="more"><summary>更多功能</summary><div class="stack">
  <button class="soft" onclick="addMeal()">＋ 新增自訂餐次</button></div></details>
 `}
+function snacksHTML(d){const list=d.snacks||[];
+ return `<h2 style="margin-top:24px">🧋 額外小吃／飲料／點心</h2>
+ <p class="muted">正餐以外吃的喝的記這裡，可加多筆，一樣拍照填五項估算，會計入當日總量。</p>
+ ${list.map((m,si)=>snackCard(m,si)).join('')}
+ <button class="bigbtn soft" onclick="addSnack()">＋ 新增一筆小吃／飲料／點心</button>`}
+function snackCard(m,si){const est=mealEst(m),e=m.est||{};
+ const f=(k,label,step,mx)=>`<label>${label}（估算）</label><div class="qty" style="grid-template-columns:52px 1fr 52px"><button type="button" class="icon soft" onclick="stepInput('sest_${si}_${k}',${-step},0,${mx})">−</button><input id="sest_${si}_${k}" type="number" inputmode="decimal" step="any" min="0" max="${mx}" value="${e[k]==null?'':e[k]}" placeholder="0" onchange="setSnackEst(${si},'${k}',this.value)"><button type="button" class="icon soft" onclick="stepInput('sest_${si}_${k}',${step},0,${mx})">＋</button></div>`;
+ return `<div class="card"><div class="row between mealhead"><span><b style="font-size:21px">${esc(m.name||'小吃／飲料／點心')}</b> <span class="muted">${esc(m.time||'')}</span><br><span class="muted small">${est?nutriText(est):m.photo?'已有照片，填五項估算':'尚未記錄'}</span></span><span class="${est||m.photo?'ok':'muted'}">${est||m.photo?'✓ 已記錄':''}</span></div>
+ <label>名稱（可不填）</label><input type="text" value="${esc(m.name||'')}" placeholder="例如：珍珠奶茶" onchange="setSnackField(${si},'name',this.value)">
+ <label>時間（可不填）</label><input type="time" value="${esc(m.time||'')}" onchange="setSnackField(${si},'time',this.value)">
+ <div style="margin-top:14px">${m.photo?`<img class="photo" src="${m.photo}" alt="小吃照片">`:''}
+ <button class="bigbtn" onclick="document.getElementById('snackPhoto_${si}').click()">${m.photo?'📷 換一張照片':'📷 拍照記錄'}</button>
+ <input id="snackPhoto_${si}" type="file" accept="image/*" capture="environment" hidden onchange="snackPhoto(${si},this)">
+ ${m.photo?`<button class="ghost" onclick="delSnackPhoto(${si})">刪除照片</button>`:''}
+ ${f('kcal','熱量 kcal',50,3000)}${f('protein','蛋白質 g',5,300)}${f('fiber','膳食纖維 g',2,100)}
+ ${f('carbs','碳水化合物 g',10,500)}${f('fat','脂肪 g',5,200)}
+ </div><button class="ghost" style="margin-top:12px" onclick="delSnack(${si})">刪除這一筆</button></div>`}
+function addSnack(){const d=dayData(dietDate);if(!Array.isArray(d.snacks))d.snacks=[];d.snacks.push({id:uid(),name:'',time:'',est:null,photo:null});save();render()}
+function delSnack(si){if(confirm('刪除這一筆小吃紀錄？')){dayData(dietDate).snacks.splice(si,1);save();render()}}
+function setSnackField(si,k,v){dayData(dietDate).snacks[si][k]=v;save();render()}
+function setSnackEst(si,k,v){const m=dayData(dietDate).snacks[si];if(!m.est)m.est={};m.est[k]=v===''||+v<=0?null:+v;save();render()}
+function delSnackPhoto(si){dayData(dietDate).snacks[si].photo=null;save();render()}
+function snackPhoto(si,input){const f=input.files&&input.files[0];if(!f)return;
+ const url=URL.createObjectURL(f),img=new Image();
+ img.onload=()=>{const max=900,sc=Math.min(1,max/Math.max(img.width,img.height));
+  const c=document.createElement('canvas');c.width=Math.round(img.width*sc);c.height=Math.round(img.height*sc);
+  c.getContext('2d').drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(url);
+  dayData(dietDate).snacks[si].photo=c.toDataURL('image/jpeg',0.72);save();render();toast('照片已存到這台手機')};
+ img.onerror=()=>toast('照片讀取失敗，請再試一次');img.src=url}
 function shiftDate(n){const d=new Date(dietDate+'T12:00:00');d.setDate(d.getDate()+n);dietDate=todayStr(d);render()}
 function mealCard(m,mi){const est=mealEst(m),done=mealRecorded(m);
  return`<div class="card"><div class="row between mealhead"><span><b style="font-size:21px">${esc(m.name)}</b> <span class="muted">${esc(m.time)}</span><br><span class="muted small">${est?nutriText(est):m.photo?'已有照片，填五項估算':'尚未記錄'}</span></span><span class="${done?'ok':'muted'}">${done?'✓ 已記錄':''}</span></div>
@@ -211,7 +244,7 @@ function confirmAddItem(mi){const f=foodById($('#af').value);touchDay().meals[mi
 function replaceItem(mi,ii){openDlg(`<h2>替換食材</h2><label>換成</label><select id="af">${foodOptions()}</select><label>份量</label><div class="qty"><button type="button" class="icon soft" onclick="stepInput('aq',-10,0,1000)">−</button><input id="aq" type="number" inputmode="decimal" value="100"><button type="button" class="icon soft" onclick="stepInput('aq',10,0,1000)">＋</button></div><input type="range" min="0" max="500" step="10" value="100" oninput="document.getElementById('aq').value=this.value"><br><div class="row"><button onclick="confirmReplace(${mi},${ii})">替換</button><button class="ghost" onclick="closeDlg()">取消</button></div>`)}
 function confirmReplace(mi,ii){const f=foodById($('#af').value),old=touchDay().meals[mi].items[ii],n=snapshot(f,+$('#aq').value||0);n.eaten=old.eaten;touchDay().meals[mi].items[ii]=n;save();closeDlg();render()}
 function copyYesterday(){const d=new Date(dietDate+'T12:00:00');d.setDate(d.getDate()-1),y=todayStr(d);if(beforePlan(y)||!S.days[y])return toast('昨日沒有紀錄');
- S.days[dietDate]=JSON.parse(JSON.stringify(S.days[y]));S.days[dietDate].touched=true;S.days[dietDate].meals.forEach(m=>{m.photo=null;m.est=null;m.items.forEach(i=>i.eaten=false)});save();render();toast('已複製昨日菜單')}
+ S.days[dietDate]=JSON.parse(JSON.stringify(S.days[y]));S.days[dietDate].touched=true;S.days[dietDate].meals.forEach(m=>{m.photo=null;m.est=null;m.items.forEach(i=>i.eaten=false)});S.days[dietDate].snacks=[];save();render();toast('已複製昨日菜單')}
 function applyPreset(){S.days[dietDate]={touched:true,meals:makeMeals(S.personalMenu||DEFAULT_MEALS)};save();render()}
 function restorePreset(){S.personalMenu=null;S.days[dietDate]={touched:true,meals:makeMeals(DEFAULT_MEALS)};save();render();toast('已還原預設菜單')}
 function savePersonal(){S.personalMenu=dayData(dietDate).meals.map(m=>({name:m.name,time:m.time,items:m.items.map(i=>[i.foodId,i.planned])}));save();toast('已儲存為個人菜單')}
@@ -388,6 +421,7 @@ function renderHistoryDetail(){if(beforePlan(histDate)){histDate=null;return ren
  if(histEditing){
   bodyHTML=`<h2 style="margin-top:20px">🍽 飲食（編輯中）</h2>
   ${dayData(date).meals.map((m,mi)=>mealCard(m,mi)).join('')}
+  ${snacksHTML(dayData(date))}
   <h2 style="margin-top:24px">🏋 健身（編輯中）</h2>
   ${fitHTML()}
   <button class="bigbtn" onclick="histEditing=false;render()">完成編輯</button>`;
@@ -401,6 +435,9 @@ function renderHistoryDetail(){if(beforePlan(histDate)){histDate=null;return ren
   ${meals.map(m=>`<div class="card"><b style="font-size:19px">${esc(m.name)}</b> <span class="muted">${esc(m.time)}</span>
    ${m.photo?`<img class="photo" src="${m.photo}" alt="餐點照片">`:''}
    ${mealEst(m)?`<p class="muted">估算值：${fmt(mealEst(m).kcal)} kcal｜蛋白質 ${fmt(mealEst(m).protein,1)}g｜膳食纖維 ${fmt(mealEst(m).fiber,1)}g｜碳水 ${fmt(mealEst(m).carbs,1)}g｜脂肪 ${fmt(mealEst(m).fat,1)}g</p>`:''}</div>`).join('')}
+  ${(dayData(date).snacks||[]).length?`<h2 style="margin-top:24px">🧋 額外小吃／飲料／點心</h2>`+(dayData(date).snacks||[]).map(m=>`<div class="card"><b style="font-size:19px">${esc(m.name||'小吃／飲料／點心')}</b> <span class="muted">${esc(m.time||'')}</span>
+   ${m.photo?`<img class="photo" src="${m.photo}" alt="小吃照片">`:''}
+   ${mealEst(m)?`<p class="muted">估算值：${fmt(mealEst(m).kcal)} kcal｜蛋白質 ${fmt(mealEst(m).protein,1)}g｜膳食纖維 ${fmt(mealEst(m).fiber,1)}g｜碳水 ${fmt(mealEst(m).carbs,1)}g｜脂肪 ${fmt(mealEst(m).fat,1)}g</p>`:''}</div>`).join(''):''}
   <h2 style="margin-top:24px">🏋 健身</h2>
   ${actualType(date)==='rest'?'<div class="card"><p>🌿 休息日</p></div>':plan?`<div class="card"><b style="font-size:19px">${plan.name}</b> <span class="${wd.done?'ok':'muted'}">${wd.done?'✓ 已完成':'未完成'}</span>
    ${plan.ex.map(e=>{const rec=(wd.ex&&wd.ex[e.id])||{sets:[]},done=rec.sets.filter(s=>s.done).length;
@@ -528,7 +565,7 @@ async function importJSON(input){const f=input.files[0];if(!f)return;try{const d
 function csvCell(v){return '"'+String(v==null?'':v).replace(/"/g,'""')+'"'}
 function exportCSV(kind){let rows=[];
  if(kind==='diet'){rows=[['日期','餐次','熱量 kcal','蛋白質 g','膳食纖維 g','碳水 g','脂肪 g']];
-  for(const d in S.days)for(const m of S.days[d].meals){const est=mealEst(m);if(est)rows.push([d,m.name,est.kcal,est.protein,est.fiber,est.carbs,est.fat])}}
+  for(const d in S.days){for(const m of S.days[d].meals){const est=mealEst(m);if(est)rows.push([d,m.name,est.kcal,est.protein,est.fiber,est.carbs,est.fat])}for(const m of (S.days[d].snacks||[])){const est=mealEst(m);if(est)rows.push([d,m.name||'小吃／飲料／點心',est.kcal,est.protein,est.fiber,est.carbs,est.fat])}}}
  else if(kind==='body'){rows=[['日期','體重','體脂率','胸圍','肩圍','腰圍','手臂圍','大腿圍','睡眠'],...S.body.map(r=>[r.date,r.weight,r.fat,r.chest,r.shoulder,r.waist,r.arm,r.thigh,r.sleep])]}
  else{rows=[['日期','健身類型','動作','組','重量','次數','RIR','完成']];
   for(const d in S.workouts)for(const e of (WORKOUTS[S.workouts[d].key]?WORKOUTS[S.workouts[d].key].ex:[]))((S.workouts[d].ex&&S.workouts[d].ex[e.id]&&S.workouts[d].ex[e.id].sets)||[]).forEach((s,i)=>rows.push([d,actualType(d)||'',displayEx(e).zh,i+1,s.w,s.reps,s.rir,s.done?'是':'否']))}
